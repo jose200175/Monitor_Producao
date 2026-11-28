@@ -38,6 +38,16 @@ public class Maquina implements Serializable {
 	@OneToMany(mappedBy = "maquina", cascade = CascadeType.ALL)
 	private List<Alerta> alertas;
 
+	public Maquina() {
+	}
+
+	public Maquina(String nome, String unidade, BigDecimal limiteMin, BigDecimal intervaloSeg) {
+		this.nome = nome;
+		this.unidade = unidade;
+		this.limiteMin = limiteMin;
+		this.intervaloSeg = intervaloSeg;
+	}
+
 	@PrePersist
 	protected void onCreate() {
 		this.criadoEm = LocalDateTime.now();
@@ -105,5 +115,32 @@ public class Maquina implements Serializable {
 
 	public void setAlertas(List<Alerta> alertas) {
 		this.alertas = alertas;
+	}
+
+		@Override
+	public boolean equals(Object o) {
+		if (this == o) {
+			return true;
+		}
+		if (!(o instanceof Maquina outra)) {
+			return false;
+		}
+		return id != null && id.equals(outra.getId());
+	}
+
+	@Override
+	public int hashCode() {
+		return Maquina.class.hashCode();
+	}
+
+	@Override
+	public String toString() {
+		return "Maquina{id=" + id
+				+ ", nome='" + nome + "'"
+				+ ", unidade='" + unidade + "'"
+				+ ", limiteMin=" + limiteMin
+				+ ", intervaloSeg=" + intervaloSeg
+				+ ", criadoEm=" + criadoEm
+				+ "}";
 	}
 }

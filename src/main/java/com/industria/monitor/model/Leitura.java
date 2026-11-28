@@ -1,12 +1,22 @@
 package com.industria.monitor.model;
 
 
-import jakarta.persistence.*;
 import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 
 import org.springframework.data.annotation.CreatedDate;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
+import jakarta.persistence.UniqueConstraint;
 
 @Entity
 @Table(name= "leituras", uniqueConstraints = {@UniqueConstraint(columnNames={"maquina_id", "inicio_intervalo", "fim_intervalo"})})
@@ -40,10 +50,30 @@ public class Leitura implements Serializable {
 	@CreatedDate
 	@Column(name="criado_em", nullable= false, updatable = false)
 	private LocalDateTime criadoEm;
-	
+
+	public Leitura() {
+	}
+
+	public Leitura(Maquina maquina, LocalDateTime inicioIntervalo, LocalDateTime fimIntervalo,
+			BigDecimal quantidade, String unidade, String chaveEvento) {
+		this.maquina = maquina;
+		this.inicioIntervalo = inicioIntervalo;
+		this.fimIntervalo = fimIntervalo;
+		this.quantidade = quantidade;
+		this.unidade = unidade;
+		this.chaveEvento = chaveEvento;
+	}
+
 	@PrePersist
 	protected void onCreate() {
 	    this.criadoEm = LocalDateTime.now();
+	}
+
+	public long duracaoSeg() {
+		if (inicioIntervalo == null || fimIntervalo == null) {
+			return 0;
+		}
+		return java.time.Duration.between(inicioIntervalo, fimIntervalo).getSeconds();
 	}
 
 	public Long getId() {
@@ -108,5 +138,34 @@ public class Leitura implements Serializable {
 
 	public void setCriadoEm(LocalDateTime criadoEm) {
 		this.criadoEm = criadoEm;
+	}
+
+	@Override
+	public boolean equals(Object o) {
+		if (this == o) {
+			return true;
+		}
+		if (!(o instanceof Leitura outra)) {
+			return false;
+		}
+		return id != null && id.equals(outra.getId());
+	}
+
+	@Override
+	public int hashCode() {
+		return Leitura.class.hashCode();
+	}
+
+	@Override
+	public String toString() {
+		return "Leitura{id=" + id
+				+ ", maquinaId=" + (maquina != null ? maquina.getId() : null)
+				+ ", inicioIntervalo=" + inicioIntervalo
+				+ ", fimIntervalo=" + fimIntervalo
+				+ ", quantidade=" + quantidade
+				+ ", unidade='" + unidade + "'"
+				+ ", chaveEvento='" + chaveEvento + "'"
+				+ ", criadoEm=" + criadoEm
+				+ "}";
 	}
 }

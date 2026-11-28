@@ -1,7 +1,6 @@
 package com.industria.monitor.model;
 
 
-import jakarta.persistence.*;
 import java.io.Serializable;
 import java.time.LocalDateTime;
 
@@ -9,6 +8,18 @@ import org.springframework.data.annotation.CreatedDate;
 
 import com.industria.monitor.model.enums.EstadoAlerta;
 import com.industria.monitor.model.enums.TipoRegra;
+
+import jakarta.persistence.Column;
+import jakarta.persistence.Entity;
+import jakarta.persistence.EnumType;
+import jakarta.persistence.Enumerated;
+import jakarta.persistence.GeneratedValue;
+import jakarta.persistence.GenerationType;
+import jakarta.persistence.Id;
+import jakarta.persistence.JoinColumn;
+import jakarta.persistence.ManyToOne;
+import jakarta.persistence.PrePersist;
+import jakarta.persistence.Table;
 
 @Entity
 @Table(name= "alertas")
@@ -52,6 +63,21 @@ public class Alerta implements Serializable {
 	    this.criadoEm = LocalDateTime.now();
 	}
 
+
+	public void reconhecer() {
+		if (estado != EstadoAlerta.ABERTO) {
+			throw new IllegalStateException("Apenas alertas abertos podem ser reconhecidos");
+		}
+		estado = EstadoAlerta.RECONHECIDO;
+	}
+
+	public void resolver() {
+		if (estado == EstadoAlerta.RESOLVIDO) {
+			throw new IllegalStateException("Alerta já está resolvido");
+		}
+		estado = EstadoAlerta.RESOLVIDO;
+	}
+
 	public Long getId() {
 		return id;
 	}
@@ -90,6 +116,32 @@ public class Alerta implements Serializable {
 
 	public void setCriadoEm(LocalDateTime criadoEm) {
 		this.criadoEm = criadoEm;
+	}
+
+	@Override
+	public boolean equals(Object o) {
+		if (this == o) {
+			return true;
+		}
+		if (!(o instanceof Alerta outro)) {
+			return false;
+		}
+		return id != null && id.equals(outro.getId());
+	}
+
+	@Override
+	public int hashCode() {
+		return Alerta.class.hashCode();
+	}
+
+	@Override
+	public String toString() {
+		return "Alerta{id=" + id
+				+ ", maquinaId=" + (maquina != null ? maquina.getId() : null)
+				+ ", tipoRegra=" + tipoRegra
+				+ ", estado=" + estado
+				+ ", criadoEm=" + criadoEm
+				+ "}";
 	}
 }
 

@@ -58,17 +58,14 @@ public class AlertaService {
 		Alerta alerta = repository.findById(alertaId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Alerta não encontrado"));
 
-		if (acao == AcaoAlerta.RECONHECER) {
-			if (alerta.getEstado() != EstadoAlerta.ABERTO) {
-				throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
-						"Apenas alertas abertos podem ser reconhecidos");
+				try {
+			if (acao == AcaoAlerta.RECONHECER) {
+				alerta.reconhecer();
+			} else if (acao == AcaoAlerta.RESOLVER) {
+				alerta.resolver();
 			}
-			alerta.setEstado(EstadoAlerta.RECONHECIDO);
-		} else if (acao == AcaoAlerta.RESOLVER) {
-			if (alerta.getEstado() == EstadoAlerta.RESOLVIDO) {
-				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Alerta já está resolvido");
-			}
-			alerta.setEstado(EstadoAlerta.RESOLVIDO);
+		} catch (IllegalStateException e) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, e.getMessage());
 		}
 
 		return AlertaResponseDTO.fromEntity(alerta);
