@@ -23,6 +23,7 @@ import javax.swing.WindowConstants;
 import java.util.Arrays;
 
 import com.industria.monitor.client.MonitorApiClient;
+import com.industria.monitor.config.LocalEnvironment;
 
 public class MonitorProducaoDesktopApplication {
 
@@ -31,11 +32,10 @@ public class MonitorProducaoDesktopApplication {
 	private MonitorProducaoDesktopApplication() {}
 
 	public static void main(String[] args) {
-		String apiUrl = System.getProperty(
-				"monitor.api.url",
-				System.getenv().getOrDefault("MONITOR_API_URL", "http://localhost:8080/"));
 		EventQueue.invokeLater(() -> {
 			try {
+				String apiUrl = LocalEnvironment.resolve(
+						"monitor.api.url", "MONITOR_API_URL", "http://localhost:8080/");
 				UIManager.setLookAndFeel(UIManager.getSystemLookAndFeelClassName());
 				UIManager.put("Button.disabledText", new Color(20, 33, 54));
 				MonitorApiClient api = new MonitorApiClient(apiUrl);
