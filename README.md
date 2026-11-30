@@ -4,16 +4,13 @@ Aplicação de monitoramento industrial composta por uma API REST Spring Boot e 
 
 ## Executar localmente
 
-Use Java 17 ou superior. Configure o primeiro administrador por variáveis de ambiente e, em um terminal, inicie a API:
+Use Java 17 ou superior. As configurações locais ficam no arquivo `.env` na raiz do projeto; ele é carregado pela API e pelo cliente e está excluído do Git por conter credenciais. Para iniciar a API:
 
 ```powershell
-$env:MONITOR_ADMIN_CODE = "ADMIN-TESTE"
-$env:MONITOR_ADMIN_NAME = "Administrador"
-$env:MONITOR_ADMIN_PASSWORD = "substitua-por-uma-senha-forte"
 .\mvnw.cmd spring-boot:run
 ```
 
-As senhas devem ter pelo menos 12 caracteres. O bootstrap cria ou promove esse código somente quando não existe administrador ativo; depois disso, as contas são gerenciadas pela interface. Se o banco já contém trabalhadores, o código configurado pode ser o de um deles. No perfil `dev`, `ADMIN-TESTE` é o código padrão quando `MONITOR_ADMIN_CODE` não é definido; basta configurar `MONITOR_ADMIN_PASSWORD` para habilitar o login. Em outros perfis, defina também `MONITOR_ADMIN_CODE`. Fechar a janela de login pelo **X** cancela a entrada e encerra o cliente. Sem um administrador inicial ou outro administrador ativo, o login não será possível.
+As senhas devem ter pelo menos 12 caracteres. O bootstrap cria ou promove o código configurado somente quando não existe administrador ativo; depois disso, as contas são gerenciadas pela interface. Se o banco já contém trabalhadores, o código configurado pode ser o de um deles. Propriedades do sistema e variáveis de ambiente têm precedência sobre `.env`. Use uma senha diferente e segura fora do ambiente local de desenvolvimento. Fechar a janela de login pelo **X** cancela a entrada e encerra o cliente. Sem um administrador inicial ou outro administrador ativo, o login não será possível.
 
 Em outro terminal, inicie o cliente Swing:
 
@@ -21,10 +18,9 @@ Em outro terminal, inicie o cliente Swing:
 .\mvnw.cmd exec:java
 ```
 
-O cliente usa `http://localhost:8080/` por padrão. Para apontar para outra instância da API, configure `MONITOR_API_URL` antes de iniciar o cliente:
+O cliente usa `MONITOR_API_URL` do `.env` (ou `http://localhost:8080/` como padrão). Para apontar para outra instância, defina essa variável no ambiente ou use a propriedade de sistema `monitor.api.url`:
 
 ```powershell
-$env:MONITOR_API_URL = "http://localhost:8080/"
 .\mvnw.cmd exec:java
 ```
 
