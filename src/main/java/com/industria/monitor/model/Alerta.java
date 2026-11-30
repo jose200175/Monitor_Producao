@@ -1,6 +1,5 @@
 package com.industria.monitor.model;
 
-
 import jakarta.persistence.*;
 import java.io.Serializable;
 import java.time.LocalDateTime;
@@ -11,11 +10,11 @@ import com.industria.monitor.model.enums.EstadoAlerta;
 import com.industria.monitor.model.enums.TipoRegra;
 
 @Entity
-@Table(name= "alertas")
+@Table(name = "alertas")
 public class Alerta implements Serializable {
-	
+
 	private static final long serialVersionUID = 1L;
-	
+
 	public Alerta() {
 	}
 
@@ -28,19 +27,19 @@ public class Alerta implements Serializable {
 	}
 
 	@Id
-    @GeneratedValue(strategy = GenerationType.IDENTITY)
-    private Long id;
-	
+	@GeneratedValue(strategy = GenerationType.IDENTITY)
+	private Long id;
+
 	@ManyToOne
-	@JoinColumn( name = "maquina_id", nullable = false)
+	@JoinColumn(name = "maquina_id", nullable = false)
 	private Maquina maquina;
-	
+
 	@Enumerated(EnumType.STRING)
-	@Column(name="tipo_regra", nullable = false)
+	@Column(name = "tipo_regra", nullable = false)
 	private TipoRegra tipoRegra;
-	
+
 	@Enumerated(EnumType.STRING)
-	@Column(name ="estado_alerta", nullable = false)
+	@Column(name = "estado_alerta", nullable = false)
 	private EstadoAlerta estado;
 
 	@ManyToOne
@@ -49,14 +48,29 @@ public class Alerta implements Serializable {
 
 	@Column(name = "observacoes", columnDefinition = "TEXT")
 	private String observacoes;
-	
+
 	@CreatedDate
-	@Column(name="criado_em", nullable= false, updatable = false)
+	@Column(name = "criado_em", nullable = false, updatable = false)
 	private LocalDateTime criadoEm;
+
+	@Column(name = "chave_ativa", length = 60, unique = true)
+	private String chaveAtiva;
 
 	@PrePersist
 	protected void onCreate() {
 	    this.criadoEm = LocalDateTime.now();
+	    atualizarChaveAtiva();
+	}
+
+	@PreUpdate
+	protected void onUpdate() {
+	    atualizarChaveAtiva();
+	}
+
+	private void atualizarChaveAtiva() {
+	    this.chaveAtiva = (estado == EstadoAlerta.RESOLVIDO)
+	            ? null
+	            : maquina.getId() + ":" + tipoRegra.name();
 	}
 
 	public Long getId() {
@@ -115,4 +129,3 @@ public class Alerta implements Serializable {
 		this.criadoEm = criadoEm;
 	}
 }
-

@@ -15,6 +15,7 @@ import com.industria.monitor.model.enums.AcaoAlerta;
 import com.industria.monitor.model.enums.EstadoAlerta;
 import com.industria.monitor.model.enums.TipoRegra;
 import com.industria.monitor.repository.AlertaRepository;
+import com.industria.monitor.repository.MaquinaRepository;
 import com.industria.monitor.repository.TrabalhadorRepository;
 
 @Service
@@ -22,22 +23,28 @@ public class AlertaService {
 
 	private final AlertaRepository repository;
 	private final TrabalhadorRepository trabalhadorRepository;
+	private final MaquinaRepository maquinaRepository;
 
-	public AlertaService(AlertaRepository repository, TrabalhadorRepository trabalhadorRepository) {
+	public AlertaService(AlertaRepository repository, TrabalhadorRepository trabalhadorRepository,
+			MaquinaRepository maquinaRepository) {
 		this.repository = repository;
 		this.trabalhadorRepository = trabalhadorRepository;
+		this.maquinaRepository = maquinaRepository;
 	}
 
 	@Transactional
 	public void abrirSeNecessario(Maquina maquina, TipoRegra tipoRegra) {
-		List<Alerta> ativos = repository.findByMaquinaAndTipoRegraAndEstadoNot(
-				maquina, tipoRegra, EstadoAlerta.RESOLVIDO);
-		if (!ativos.isEmpty()) {
+		// Serializa a abertura de alertas por máquina: outras threads esperam aqui
+		// até esta transação terminar, e então enxergam o alerta já criado.
+		Maquina travada = maquinaRepository.buscarComLock(maquina.getId())
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Máquina não encontrada"));
+
+		if (repository.existsByMaquinaAndTipoRegraAndEstadoNot(travada, tipoRegra, EstadoAlerta.RESOLVIDO)) {
 			return;
 		}
 
 		Alerta alerta = new Alerta();
-		alerta.setMaquina(maquina);
+		alerta.setMaquina(travada);
 		alerta.setTipoRegra(tipoRegra);
 		alerta.setEstado(EstadoAlerta.ABERTO);
 		repository.save(alerta);
