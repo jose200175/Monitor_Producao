@@ -8,6 +8,7 @@ import java.util.List;
 import java.util.UUID;
 
 import org.springframework.http.HttpStatus;
+import org.springframework.jdbc.core.JdbcTemplate;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 import org.springframework.web.server.ResponseStatusException;
@@ -36,6 +37,8 @@ public class LeituraService {
 	private final MonitoramentoAusenciaService ausenciaService;
 	private final ConfiguracaoMonitoramentoRuntime configuracao;
 	private final TrabalhadorRepository trabalhadorRepository;
+	private final VersaoSistemaService versaoService;
+	private final JdbcTemplate jdbcTemplate;
 
 	public LeituraService(
 			MaquinaRepository maquinaRepository,
@@ -43,13 +46,17 @@ public class LeituraService {
 			AlertaService alertaService,
 			MonitoramentoAusenciaService ausenciaService,
 			ConfiguracaoMonitoramentoRuntime configuracao,
-			TrabalhadorRepository trabalhadorRepository) {
+			TrabalhadorRepository trabalhadorRepository,
+			VersaoSistemaService versaoService,
+			JdbcTemplate jdbcTemplate) {
 		this.repository = repository;
 		this.maquinaRepository = maquinaRepository;
 		this.alertaService = alertaService;
 		this.ausenciaService = ausenciaService;
 		this.configuracao = configuracao;
 		this.trabalhadorRepository = trabalhadorRepository;
+		this.versaoService = versaoService;
+		this.jdbcTemplate = jdbcTemplate;
 	}
 
 	@Transactional
@@ -116,6 +123,14 @@ public class LeituraService {
 		Trabalhador responsavel = trabalhadorRepository.findByCodigo(dto.codigoResponsavelEdicao().trim())
 				.orElseThrow(() -> new ResponseStatusException(
 						HttpStatus.BAD_REQUEST, "Código de trabalhador não cadastrado"));
+		Long novoId = dto.novoId();
+		if (novoId != null && novoId <= 0) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O novo ID deve ser positivo");
+		}
+		if (novoId != null && !novoId.equals(leituraId) && repository.existsById(novoId)) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "O novo ID já está em uso");
+		}
+		versaoService.criarAntesDeAlteracao("Antes de editar a leitura " + leituraId);
 		leitura.setMaquina(maquina);
 		leitura.setInicioIntervalo(dto.inicioIntervalo());
 		leitura.setFimIntervalo(dto.fimIntervalo());
@@ -123,7 +138,70 @@ public class LeituraService {
 		leitura.setUnidade(dto.unidade());
 		leitura.setChaveEvento(chaveEvento);
 		leitura.setResponsavelEdicao(responsavel);
+		if (novoId != null && !novoId.equals(leituraId)) {
+			return migrarId(leitura, novoId, responsavel);
+		}
 		return LeituraResponseDTO.fromEntity(repository.save(leitura));
+	}
+
+	@Transactional
+	public void excluir(Long leituraId, String codigoTrabalhador) {
+		Trabalhador responsavel = exigirTrabalhador(codigoTrabalhador);
+		Leitura leitura = repository.findById(leituraId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Leitura não encontrada"));
+		versaoService.criarAntesDeAlteracao(
+				"Antes de excluir a leitura " + leituraId + " por " + responsavel.getCodigo());
+		repository.delete(leitura);
+	}
+
+	@Transactional
+	public LeituraResponseDTO alterarId(Long leituraId, Long novoId, String codigoTrabalhador) {
+		Trabalhador responsavel = exigirTrabalhador(codigoTrabalhador);
+		Leitura existente = repository.findById(leituraId)
+				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Leitura não encontrada"));
+		if (novoId == null || novoId <= 0) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "O novo ID deve ser positivo");
+		}
+		if (novoId.equals(leituraId)) {
+			return LeituraResponseDTO.fromEntity(existente);
+		}
+		if (repository.existsById(novoId)) {
+			throw new ResponseStatusException(HttpStatus.CONFLICT, "O novo ID já está em uso");
+		}
+
+		versaoService.criarAntesDeAlteracao("Antes de alterar o ID da leitura " + leituraId + " para " + novoId);
+		return migrarId(existente, novoId, responsavel);
+	}
+
+	private LeituraResponseDTO migrarId(Leitura existente, Long novoId, Trabalhador responsavel) {
+		repository.delete(existente);
+		repository.flush();
+		jdbcTemplate.update(
+				"INSERT INTO leituras (id, maquina_id, responsavel_edicao_id, inicio_intervalo, "
+						+ "fim_intervalo, quantidade, unidade, chave_evento, criado_em) "
+						+ "VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)",
+				novoId,
+				existente.getMaquina().getId(),
+				responsavel.getId(),
+				java.sql.Timestamp.valueOf(existente.getInicioIntervalo()),
+				java.sql.Timestamp.valueOf(existente.getFimIntervalo()),
+				existente.getQuantidade(),
+				existente.getUnidade(),
+				existente.getChaveEvento(),
+				java.sql.Timestamp.valueOf(existente.getCriadoEm()));
+		LeituraResponseDTO response = LeituraResponseDTO.fromEntity(repository.findById(novoId)
+				.orElseThrow(() -> new IllegalStateException("A leitura com o novo ID não foi criada")));
+		versaoService.ajustarSequenciasIdentidade();
+		return response;
+	}
+
+	private Trabalhador exigirTrabalhador(String codigoTrabalhador) {
+		if (codigoTrabalhador == null || codigoTrabalhador.isBlank()) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Informe o código do trabalhador");
+		}
+		return trabalhadorRepository.findByCodigo(codigoTrabalhador.trim())
+				.orElseThrow(() -> new ResponseStatusException(
+						HttpStatus.BAD_REQUEST, "Código de trabalhador não cadastrado"));
 	}
 
 	private void validarDados(LeituraRequestDTO dto) {
@@ -149,26 +227,48 @@ public class LeituraService {
 				.toList();
 	}
 
+	@Transactional(readOnly = true)
+	public List<LeituraResponseDTO> findByMaquinaId(Long maquinaId, int periodoSegundos) {
+		validarPeriodo(periodoSegundos);
+		LocalDateTime agora = LocalDateTime.now();
+		return repository.findByMaquinaIdAndFimIntervaloAfterAndInicioIntervaloBefore(
+						maquinaId, agora.minusSeconds(periodoSegundos), agora)
+				.stream()
+				.map(LeituraResponseDTO::fromEntity)
+				.toList();
+	}
+
 	@Transactional
 	public IndicadorProducaoResponseDTO buscarIndicadores(Long maquinaId) {
+		return buscarIndicadores(maquinaId, configuracao.getJanelaIndicadoresSegundos());
+	}
+
+	@Transactional
+	public IndicadorProducaoResponseDTO buscarIndicadores(Long maquinaId, int periodoSegundos) {
+		validarPeriodo(periodoSegundos);
 		Maquina maquina = maquinaRepository.findById(maquinaId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Máquina não encontrada"));
 		LocalDateTime agora = LocalDateTime.now();
 		boolean semDados = ausenciaService.atualizarEstado(maquina, agora);
-		BigDecimal quantidade = calcularQuantidade(maquina, agora);
-		atualizarAlertasDeProducao(maquina, quantidade);
+		Duration periodo = Duration.ofSeconds(periodoSegundos);
+		BigDecimal quantidade = calcularQuantidade(maquina, agora, periodo);
+		BigDecimal quantidadeDaRegra = calcularQuantidade(maquina, agora, configuracao.getJanelaIndicadores());
+		atualizarAlertasDeProducao(maquina, quantidadeDaRegra);
+		BigDecimal limiteDoPeriodo = maquina.getLimiteMin()
+				.multiply(BigDecimal.valueOf(periodoSegundos))
+				.divide(maquina.getIntervaloSeg(), MathContext.DECIMAL128);
 
 		StatusProducao status = semDados
 				? StatusProducao.SEM_DADOS
-				: quantidade.compareTo(maquina.getLimiteMin()) < 0
+				: quantidade.compareTo(limiteDoPeriodo) < 0
 						? StatusProducao.BAIXA
 						: StatusProducao.NORMAL;
 		return new IndicadorProducaoResponseDTO(
 				maquina.getId(),
-				agora.minus(configuracao.getJanelaIndicadores()),
+				agora.minus(periodo),
 				agora,
 				quantidade,
-				maquina.getLimiteMin(),
+				limiteDoPeriodo,
 				maquina.getUnidade(),
 				status);
 	}
@@ -189,7 +289,11 @@ public class LeituraService {
 	}
 
 	private BigDecimal calcularQuantidade(Maquina maquina, LocalDateTime agora) {
-		LocalDateTime inicioJanela = agora.minus(configuracao.getJanelaIndicadores());
+		return calcularQuantidade(maquina, agora, configuracao.getJanelaIndicadores());
+	}
+
+	private BigDecimal calcularQuantidade(Maquina maquina, LocalDateTime agora, Duration periodo) {
+		LocalDateTime inicioJanela = agora.minus(periodo);
 		List<Leitura> leituras = repository.findByMaquinaIdAndFimIntervaloAfterAndInicioIntervaloBefore(
 				maquina.getId(), inicioJanela, agora);
 
@@ -210,6 +314,13 @@ public class LeituraService {
 			total = total.add(leitura.getQuantidade().multiply(proporcao));
 		}
 		return total;
+	}
+
+	private void validarPeriodo(int periodoSegundos) {
+		if (periodoSegundos <= 0 || periodoSegundos > 31_536_000) {
+			throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+					"O período deve ser entre 1 segundo e 1 ano");
+		}
 	}
 
 	private BigDecimal segundos(Duration duracao) {

@@ -9,7 +9,7 @@ import org.springframework.stereotype.Component;
 public class ConfiguracaoMonitoramentoRuntime {
 
 	private final AtomicReference<Duration> janelaIndicadores =
-			new AtomicReference<>(Duration.ofMinutes(5));
+			new AtomicReference<>(Duration.ofMinutes(1));
 
 	public Duration getJanelaIndicadores() {
 		return janelaIndicadores.get();

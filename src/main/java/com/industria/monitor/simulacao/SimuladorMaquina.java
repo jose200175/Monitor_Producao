@@ -6,7 +6,6 @@ import java.nio.charset.StandardCharsets;
 import java.nio.file.Files;
 import java.nio.file.Path;
 import java.nio.file.StandardOpenOption;
-import java.time.Duration;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
@@ -34,6 +33,7 @@ public class SimuladorMaquina implements AutoCloseable {
 	public static final long INTERVALO_ENVIO_SEGUNDOS = 60;
 	public static final long SEMENTE = 2026L;
 	private static final BigDecimal LIMITE_MINIMO = BigDecimal.TEN;
+	private static final BigDecimal LIMITE_SUPERPRODUCAO = BigDecimal.valueOf(15);
 	private static final String UNIDADE = "peças/min";
 	private static final Logger LOGGER = Logger.getLogger(SimuladorMaquina.class.getName());
 
@@ -64,11 +64,20 @@ public class SimuladorMaquina implements AutoCloseable {
 				}
 			}
 			if (maquina == null) {
-				maquina = api.cadastrarMaquina(new MaquinaRequestDTO(
-						cenario.nomeMaquina(),
-						UNIDADE,
-						LIMITE_MINIMO,
-						BigDecimal.valueOf(INTERVALO_ENVIO_SEGUNDOS)));
+				maquina = cenario == CenarioSimulacao.SUPERPRODUCAO
+						? api.cadastrarMaquina(new MaquinaRequestDTO(
+								cenario.nomeMaquina(),
+								UNIDADE,
+								LIMITE_MINIMO,
+								BigDecimal.valueOf(INTERVALO_ENVIO_SEGUNDOS),
+								LIMITE_SUPERPRODUCAO,
+								null,
+								7))
+						: api.cadastrarMaquina(new MaquinaRequestDTO(
+								cenario.nomeMaquina(),
+								UNIDADE,
+								LIMITE_MINIMO,
+								BigDecimal.valueOf(INTERVALO_ENVIO_SEGUNDOS)));
 			}
 			maquinas.put(cenario, maquina);
 		}
@@ -82,13 +91,16 @@ public class SimuladorMaquina implements AutoCloseable {
 		List<LeituraSimulada> leituras = new ArrayList<>(TOTAL_LEITURAS_SINTETICAS);
 		int sequencia = 1;
 
+		int indiceCenario = 0;
 		for (CenarioSimulacao cenario : CenarioSimulacao.values()) {
 			MaquinaResponseDTO maquina = maquinas.get(cenario);
-			int quantidadeDoCenario = cenario == CenarioSimulacao.PRODUCAO_NORMAL ? 34 : 33;
+			int quantidadeDoCenario = TOTAL_LEITURAS_SINTETICAS / CenarioSimulacao.values().length
+					+ (indiceCenario++ < TOTAL_LEITURAS_SINTETICAS % CenarioSimulacao.values().length ? 1 : 0);
 			for (int indice = 0; indice < quantidadeDoCenario; indice++) {
 				LocalDateTime fim = referencia.minusSeconds(
 						(long) (quantidadeDoCenario - indice - 1) * INTERVALO_ENVIO_SEGUNDOS);
-				BigDecimal quantidade = quantidadeSintetica(cenario, maquina.limiteMin(), random);
+				BigDecimal quantidade = quantidadeSintetica(
+						cenario, maquina.limiteMin(), maquina.limiteSuperproducao(), random);
 				leituras.add(new LeituraSimulada(
 						String.format("SIM-%06d", sequencia++),
 						maquina.id(),
@@ -158,7 +170,8 @@ public class SimuladorMaquina implements AutoCloseable {
 		Exception falha = null;
 		for (CenarioSimulacao cenario : List.of(
 				CenarioSimulacao.PRODUCAO_NORMAL,
-				CenarioSimulacao.BAIXA_PRODUCAO)) {
+				CenarioSimulacao.BAIXA_PRODUCAO,
+				CenarioSimulacao.SUPERPRODUCAO)) {
 			if (!executando || Thread.currentThread().isInterrupted()) {
 				return;
 			}
@@ -194,14 +207,21 @@ public class SimuladorMaquina implements AutoCloseable {
 				cenario,
 				fim.minusSeconds(INTERVALO_ENVIO_SEGUNDOS),
 				fim,
-				quantidadeSintetica(cenario, maquina.limiteMin(), randomAoVivo),
+				quantidadeSintetica(
+						cenario, maquina.limiteMin(), maquina.limiteSuperproducao(), randomAoVivo),
 				maquina.unidade());
 	}
 
 	private BigDecimal quantidadeSintetica(
-			CenarioSimulacao cenario, BigDecimal limiteMinimo, Random random) {
+			CenarioSimulacao cenario,
+			BigDecimal limiteMinimo,
+			BigDecimal limiteSuperproducao,
+			Random random) {
 		if (cenario == CenarioSimulacao.BAIXA_PRODUCAO) {
 			return limiteMinimo.divide(BigDecimal.valueOf(4));
+		}
+		if (cenario == CenarioSimulacao.SUPERPRODUCAO) {
+			return limiteSuperproducao.add(BigDecimal.ONE);
 		}
 		return limiteMinimo.add(BigDecimal.valueOf(5 + random.nextInt(6)));
 	}
@@ -212,6 +232,9 @@ public class SimuladorMaquina implements AutoCloseable {
 			if (maquina == null || maquina.id() == null || maquina.limiteMin() == null
 					|| maquina.unidade() == null || maquina.unidade().isBlank()) {
 				throw new IllegalArgumentException("Máquina inválida para o cenário " + cenario);
+			}
+			if (cenario == CenarioSimulacao.SUPERPRODUCAO && maquina.limiteSuperproducao() == null) {
+				throw new IllegalArgumentException("Configure o limite de superprodução para a máquina simulada");
 			}
 		}
 	}

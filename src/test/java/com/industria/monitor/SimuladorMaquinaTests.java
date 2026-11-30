@@ -46,11 +46,13 @@ class SimuladorMaquinaTests {
 			assertEquals(100, leituras.stream().map(SimuladorMaquina.LeituraSimulada::chaveEvento).distinct().count());
 			assertEquals(Set.of(CenarioSimulacao.values()), leituras.stream()
 					.map(SimuladorMaquina.LeituraSimulada::cenario).collect(Collectors.toSet()));
-			assertEquals(34, leituras.stream()
+			assertEquals(25, leituras.stream()
 					.filter(leitura -> leitura.cenario() == CenarioSimulacao.PRODUCAO_NORMAL).count());
-			assertEquals(33, leituras.stream()
+			assertEquals(25, leituras.stream()
 					.filter(leitura -> leitura.cenario() == CenarioSimulacao.BAIXA_PRODUCAO).count());
-			assertEquals(33, leituras.stream()
+			assertEquals(25, leituras.stream()
+					.filter(leitura -> leitura.cenario() == CenarioSimulacao.SUPERPRODUCAO).count());
+			assertEquals(25, leituras.stream()
 					.filter(leitura -> leitura.cenario() == CenarioSimulacao.AUSENCIA_ENVIO).count());
 			assertTrue(leituras.stream().allMatch(leitura ->
 					Duration.between(leitura.inicioIntervalo(), leitura.fimIntervalo())
@@ -61,6 +63,9 @@ class SimuladorMaquinaTests {
 			assertTrue(leituras.stream().filter(leitura ->
 					leitura.cenario() == CenarioSimulacao.PRODUCAO_NORMAL)
 					.allMatch(leitura -> leitura.quantidade().compareTo(new BigDecimal("10")) >= 0));
+			assertTrue(leituras.stream().filter(leitura ->
+					leitura.cenario() == CenarioSimulacao.SUPERPRODUCAO)
+					.allMatch(leitura -> leitura.quantidade().compareTo(new BigDecimal("15")) > 0));
 
 			List<String> linhas = Files.readAllLines(csv);
 			assertEquals(101, linhas.size());
@@ -69,23 +74,25 @@ class SimuladorMaquinaTests {
 	}
 
 	@Test
-	void garanteCadastroDasTresMaquinasSemDuplicarAoRepetir() throws Exception {
+	void garanteCadastroDasQuatroMaquinasSemDuplicarAoRepetir() throws Exception {
 		FakeMonitorApiClient api = new FakeMonitorApiClient();
 		try (SimuladorMaquina simulador = new SimuladorMaquina(api)) {
 			Map<CenarioSimulacao, MaquinaResponseDTO> primeiras = simulador.garantirMaquinas();
 			Map<CenarioSimulacao, MaquinaResponseDTO> seguintes = simulador.garantirMaquinas();
 
-			assertEquals(3, primeiras.size());
-			assertEquals(3, seguintes.size());
-			assertEquals(3, api.maquinas.size());
+			assertEquals(4, primeiras.size());
+			assertEquals(4, seguintes.size());
+			assertEquals(4, api.maquinas.size());
 			assertEquals(Set.of(CenarioSimulacao.values()), seguintes.keySet());
+			assertEquals(new BigDecimal("15"),
+					seguintes.get(CenarioSimulacao.SUPERPRODUCAO).limiteSuperproducao());
 		}
 	}
 
 	@Test
 	void enviaCenariosNormaisEDeBaixaProducaoACadaSessentaSegundosSemEnviarCenarioDeAusencia()
 			throws InterruptedException {
-		CountDownLatch primeirasLeiturasEnviadas = new CountDownLatch(2);
+		CountDownLatch primeirasLeiturasEnviadas = new CountDownLatch(3);
 		FakeMonitorApiClient api = new FakeMonitorApiClient(primeirasLeiturasEnviadas);
 		try (SimuladorMaquina simulador = new SimuladorMaquina(api)) {
 			simulador.iniciar(maquinasDeTeste(), ignored -> {}, exception -> {});
@@ -94,15 +101,15 @@ class SimuladorMaquinaTests {
 			simulador.parar();
 		}
 
-		assertEquals(2, api.leiturasEnviadas.size());
+		assertEquals(3, api.leiturasEnviadas.size());
 		assertTrue(api.leiturasEnviadas.stream().allMatch(leitura ->
 				Duration.between(leitura.inicioIntervalo(), leitura.fimIntervalo())
 						.getSeconds() == SimuladorMaquina.INTERVALO_ENVIO_SEGUNDOS));
 		assertTrue(api.leiturasEnviadas.stream().noneMatch(leitura ->
-				leitura.maquinaId().equals(3L)));
+				leitura.maquinaId().equals(4L)));
 		assertFalse(api.leiturasEnviadas.stream().anyMatch(leitura ->
 				leitura.chaveEvento() == null || leitura.chaveEvento().isBlank()));
-		assertEquals(2, api.leiturasEnviadas.stream()
+		assertEquals(3, api.leiturasEnviadas.stream()
 				.map(LeituraRequestDTO::chaveEvento).distinct().count());
 		assertEquals(60, SimuladorMaquina.INTERVALO_ENVIO_SEGUNDOS);
 	}
@@ -112,7 +119,9 @@ class SimuladorMaquinaTests {
 		long id = 1;
 		for (CenarioSimulacao cenario : CenarioSimulacao.values()) {
 			maquinas.put(cenario, new MaquinaResponseDTO(
-					id++, cenario.nomeMaquina(), "peças/min", BigDecimal.TEN, BigDecimal.valueOf(60)));
+					id++, cenario.nomeMaquina(), "peças/min", BigDecimal.TEN, BigDecimal.valueOf(60),
+					cenario == CenarioSimulacao.SUPERPRODUCAO ? new BigDecimal("15") : null,
+					null, 7, null));
 		}
 		return Map.copyOf(maquinas);
 	}
@@ -144,7 +153,11 @@ class SimuladorMaquinaTests {
 					maquina.nome(),
 					maquina.unidade(),
 					maquina.limiteMin(),
-					maquina.intervaloSeg()));
+					maquina.intervaloSeg(),
+					maquina.limiteSuperproducao(),
+					maquina.manutencaoProgramadaEm(),
+					maquina.antecedenciaManutencaoDias(),
+					null));
 		}
 
 		@Override

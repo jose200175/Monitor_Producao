@@ -21,6 +21,8 @@ import java.nio.file.Path;
 import java.time.LocalDateTime;
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.util.ArrayList;
 import java.util.HashSet;
 import java.util.List;
@@ -62,11 +64,14 @@ import com.industria.monitor.configuracao.ConfiguracaoMaquina;
 import com.industria.monitor.configuracao.ConfiguracaoMonitoramento;
 import com.industria.monitor.configuracao.GerenciadorConfiguracoes;
 import com.industria.monitor.dto.alerta.AlertaResponseDTO;
+import com.industria.monitor.dto.versao.VersaoSistemaResponseDTO;
 import com.industria.monitor.dto.leitura.LeituraRequestDTO;
 import com.industria.monitor.dto.leitura.LeituraResponseDTO;
 import com.industria.monitor.dto.maquina.IndicadorProducaoResponseDTO;
 import com.industria.monitor.dto.maquina.MaquinaRequestDTO;
 import com.industria.monitor.dto.maquina.MaquinaResponseDTO;
+import com.industria.monitor.dto.trabalhador.TrabalhadorRequestDTO;
+import com.industria.monitor.dto.trabalhador.TrabalhadorResponseDTO;
 import com.industria.monitor.exportacao.ExportadorCsv;
 import com.industria.monitor.importacao.ImportadorCsv;
 import com.industria.monitor.importacao.LinhaRejeitada;
@@ -74,6 +79,7 @@ import com.industria.monitor.importacao.ResultadoImportacao;
 import com.industria.monitor.model.Maquina;
 import com.industria.monitor.model.enums.AcaoAlerta;
 import com.industria.monitor.model.enums.EstadoAlerta;
+import com.industria.monitor.model.enums.PerfilTrabalhador;
 import com.industria.monitor.model.enums.StatusProducao;
 import com.industria.monitor.model.enums.TipoRegra;
 import com.industria.monitor.simulacao.CenarioSimulacao;
@@ -89,12 +95,15 @@ public class MonitorDashboard extends JFrame {
 	private static final Color BORDER = new Color(225, 231, 239);
 	private static final DateTimeFormatter DATE_FORMAT = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
 	private static final DateTimeFormatter REQUEST_FORMAT = DateTimeFormatter.ofPattern("yyyy-MM-dd'T'HH:mm:ss");
+	private static final DecimalFormat NUMBER_FORMAT = new DecimalFormat(
+			"#,##0.##", DecimalFormatSymbols.getInstance(Locale.forLanguageTag("pt-BR")));
 
 	private final MonitorApiClient api;
 	private final SimuladorMaquina simulador;
+	private final Runnable logoutAction;
 	private final CardLayout pageLayout = new CardLayout();
 	private final JPanel pages = new JPanel(pageLayout);
-	private final DefaultTableModel overviewModel = tableModel("Máquina", "Produção / 5 min", "Limite", "Unidade", "Situação");
+	private final DefaultTableModel overviewModel = tableModel("Máquina", "Produção / 1 min", "Limite", "Unidade", "Situação");
 	private final DefaultTableModel machineModel = tableModel(
 			"ID", "Máquina", "Unidade", "Limite mínimo", "Intervalo (s)",
 			"Limite superprodução", "Manutenção", "Aviso (dias)", "Editado por", "Situação");
@@ -104,11 +113,13 @@ public class MonitorDashboard extends JFrame {
 			"ID", "Chave do evento", "Início do intervalo", "Fim do intervalo",
 			"Quantidade", "Unidade", "Recebido em", "Editado por");
 	private final DefaultTableModel rejectedImportModel = tableModel("Linha", "Conteúdo", "Motivo");
+	private final DefaultTableModel workerModel = tableModel("ID", "Código", "Nome", "Perfil", "Acesso");
 	private final List<JButton> navigationButtons = new ArrayList<>();
 	private final JTable overviewTable = createTable(overviewModel, 4);
 	private final JTable machineTable = createTable(machineModel, 9);
 	private final JTable alertTable = createTable(alertModel, 3);
 	private final JTable historyTable = createTable(historyModel, -1);
+	private final JTable workerTable = createTable(workerModel, -1);
 	private final JComboBox<MaquinaResponseDTO> historyMachine = new JComboBox<>();
 	private final GraficoIndicadores graficoIndicadores = new GraficoIndicadores();
 	private final GraficoHistorico graficoHistorico = new GraficoHistorico();
@@ -119,13 +130,26 @@ public class MonitorDashboard extends JFrame {
 	private final JLabel connectionStatus = new JLabel("Conectando à API…");
 	private final JLabel lastUpdated = new JLabel("Aguardando primeira atualização");
 	private final JButton refreshButton = new JButton("Atualizar agora");
+	private final JButton logoutButton = new JButton("Sair");
+	private final JLabel alertPeriodHint =
+			new JLabel("Alertas ativos sempre visíveis; resolvidos filtrados pelo período");
+	private final JButton clearOverviewPanelButton = new JButton("Limpar painel");
+	private final JButton clearMachinesPanelButton = new JButton("Limpar painel");
+	private final JButton clearAlertsPanelButton = new JButton("Limpar painel");
+	private final JButton clearHistoryPanelButton = new JButton("Limpar painel");
+	private final JButton clearImportPanelButton = new JButton("Limpar painel");
+	private final JButton addWorkerButton = new JButton("Cadastrar trabalhador");
+	private final JButton editWorkerButton = new JButton("Editar trabalhador");
+	private final JButton toggleWorkerButton = new JButton("Ativar/Desativar");
 	private final JButton addMachineButton = new JButton("＋  Cadastrar máquina");
 	private final JButton addReadingButton = new JButton("＋  Registrar leitura");
 	private final JButton acknowledgeButton = new JButton("Reconhecer alerta");
 	private final JButton resolveButton = new JButton("Resolver alerta");
 	private final JButton maintenanceButton = new JButton("Colocar em manutenção");
 	private final JButton editMachineButton = new JButton("Editar máquina");
+	private final JButton deleteMachineButton = new JButton("Excluir máquina");
 	private final JButton editReadingButton = new JButton("Editar leitura");
+	private final JButton deleteReadingButton = new JButton("Excluir leitura");
 	private final JButton historyRefreshButton = new JButton("Consultar histórico");
 	private final JButton exportReadingsButton = new JButton("Exportar leituras CSV");
 	private final JButton exportIndicatorsButton = new JButton("Exportar indicadores CSV");
@@ -135,28 +159,56 @@ public class MonitorDashboard extends JFrame {
 	private final JButton saveConfigButton = new JButton("Salvar configurações");
 	private final JButton loadConfigButton = new JButton("Restaurar configurações");
 	private final JButton applyWindowButton = new JButton("Aplicar janela");
-	private final JTextField windowField = formField("300");
+	private final JButton restoreVersionButton = new JButton("Restaurar versão");
+	private final JComboBox<VersaoSistemaResponseDTO> versionSelector = new JComboBox<>();
+	private final JComboBox<PeriodoExibicao> overviewPeriodSelector =
+			new JComboBox<>(PeriodoExibicao.values());
+	private final JComboBox<PeriodoExibicao> machinesPeriodSelector =
+			new JComboBox<>(PeriodoExibicao.values());
+	private final JComboBox<PeriodoExibicao> alertsPeriodSelector =
+			new JComboBox<>(PeriodoExibicao.values());
+	private final JComboBox<PeriodoExibicao> historyPeriodSelector =
+			new JComboBox<>(PeriodoExibicao.values());
+	private final JTextField windowField = formField("60");
 	private final JLabel simulationStatus = new JLabel("Simulação parada");
 	private final JLabel datasetStatus = new JLabel("Dataset ainda não gerado");
 	private final JLabel historyChartTitle = sectionTitle("Quantidade por intervalo");
-	private final JLabel overviewWindow = new JLabel("JANELA MÓVEL  •  5 MIN");
-	private final JLabel overviewChartTitle = sectionTitle("Produção x limite mínimo — janela de 5 minutos");
+	private final JLabel overviewChartTitle = sectionTitle("Produção x limite mínimo — janela de 1 minuto");
 	private final LocalDateTime iniciouEm = LocalDateTime.now();
 	private boolean preparandoSimulacao;
 	private boolean atualizandoOpcoesDeMaquinas;
 	private List<MaquinaResponseDTO> machines = List.of();
 	private List<AlertaResponseDTO> alerts = List.of();
-	private List<IndicadorProducaoResponseDTO> indicators = List.of();
+	private List<IndicadorProducaoResponseDTO> overviewIndicators = List.of();
+	private List<IndicadorProducaoResponseDTO> machineIndicators = List.of();
+	private List<TrabalhadorResponseDTO> workers = List.of();
 	private boolean connectionErrorShown;
 	private boolean refreshInProgress;
 	private boolean alertSnapshotLoaded;
 	private final Set<Long> knownAlertIds = new HashSet<>();
+	private final Set<SwingWorker<?, ?>> activeWorkers = new HashSet<>();
+	private PeriodoExibicao overviewPeriodo = PeriodoExibicao.ULTIMO_MINUTO;
+	private PeriodoExibicao machinesPeriodo = PeriodoExibicao.ULTIMO_MINUTO;
+	private PeriodoExibicao alertsPeriodo = PeriodoExibicao.ULTIMO_MINUTO;
+	private PeriodoExibicao historyPeriodo = PeriodoExibicao.ULTIMO_MINUTO;
+	private String currentPage = "overview";
 	private JWindow alertPopup;
 	private Timer alertBlinkTimer;
 	private Timer alertDismissTimer;
+	private final Timer refreshTimer = new Timer(10000, event -> {
+		atualizarPainel();
+		if ("history".equals(currentPage)) {
+			carregarHistorico();
+		}
+	});
 
 	public MonitorDashboard(MonitorApiClient api) {
+		this(api, () -> {});
+	}
+
+	public MonitorDashboard(MonitorApiClient api, Runnable logoutAction) {
 		this.api = api;
+		this.logoutAction = logoutAction;
 		this.simulador = new SimuladorMaquina(api);
 		setTitle("Monitor de Produção");
 		setDefaultCloseOperation(JFrame.EXIT_ON_CLOSE);
@@ -169,6 +221,15 @@ public class MonitorDashboard extends JFrame {
 		add(buildMainContent(), BorderLayout.CENTER);
 
 		refreshButton.addActionListener(event -> atualizarPainel());
+		logoutButton.addActionListener(event -> encerrarSessao());
+		clearOverviewPanelButton.addActionListener(event -> limparPainel("overview"));
+		clearMachinesPanelButton.addActionListener(event -> limparPainel("machines"));
+		clearAlertsPanelButton.addActionListener(event -> limparPainel("alerts"));
+		clearHistoryPanelButton.addActionListener(event -> limparPainel("history"));
+		clearImportPanelButton.addActionListener(event -> limparPainel("import"));
+		addWorkerButton.addActionListener(event -> cadastrarTrabalhador());
+		editWorkerButton.addActionListener(event -> editarTrabalhadorSelecionado());
+		toggleWorkerButton.addActionListener(event -> alternarAtivoTrabalhadorSelecionado());
 		addMachineButton.addActionListener(event -> abrirCadastroMaquina());
 		addReadingButton.addActionListener(event -> abrirRegistroLeitura());
 		acknowledgeButton.addActionListener(event -> executarAcaoAlerta(AcaoAlerta.RECONHECER));
@@ -176,7 +237,10 @@ public class MonitorDashboard extends JFrame {
 		maintenanceButton.addActionListener(
 				event -> executarAcaoAlerta(AcaoAlerta.COLOCAR_EM_MANUTENCAO));
 		editMachineButton.addActionListener(event -> editarMaquinaSelecionada());
+		deleteMachineButton.addActionListener(event -> excluirMaquinaSelecionada());
 		editReadingButton.addActionListener(event -> editarLeituraSelecionada());
+		deleteReadingButton.addActionListener(event -> excluirLeituraSelecionada());
+		restoreVersionButton.addActionListener(event -> restaurarVersaoSelecionada());
 		simulationButton.addActionListener(event -> alternarSimulacao());
 		generateDatasetButton.addActionListener(event -> gerarDataset());
 		exportReadingsButton.addActionListener(event -> exportarLeituras());
@@ -185,6 +249,26 @@ public class MonitorDashboard extends JFrame {
 		saveConfigButton.addActionListener(event -> salvarConfiguracoes());
 		loadConfigButton.addActionListener(event -> restaurarConfiguracoes());
 		applyWindowButton.addActionListener(event -> aplicarJanelaIndicadores());
+		configurarSeletorPeriodo(overviewPeriodSelector, periodo -> {
+			overviewPeriodo = periodo;
+			atualizarTextosPeriodos();
+			atualizarPainel();
+		});
+		configurarSeletorPeriodo(machinesPeriodSelector, periodo -> {
+			machinesPeriodo = periodo;
+			atualizarTextosPeriodos();
+			atualizarPainel();
+		});
+		configurarSeletorPeriodo(alertsPeriodSelector, periodo -> {
+			alertsPeriodo = periodo;
+			atualizarTextosPeriodos();
+			atualizarPainel();
+		});
+		configurarSeletorPeriodo(historyPeriodSelector, periodo -> {
+			historyPeriodo = periodo;
+			atualizarTituloGraficoHistorico();
+			carregarHistorico();
+		});
 		historyMachine.addActionListener(event -> {
 			if (!atualizandoOpcoesDeMaquinas) {
 				atualizarBotaoExportarLeituras();
@@ -200,11 +284,11 @@ public class MonitorDashboard extends JFrame {
 		addWindowListener(new WindowAdapter() {
 			@Override
 			public void windowClosing(WindowEvent event) {
-				fecharPopupAlerta();
-				simulador.close();
+				pararAtualizacoes();
 			}
 		});
-		new Timer(10000, event -> atualizarPainel()).start();
+		atualizarTextosPeriodos();
+		refreshTimer.start();
 		atualizarPainel();
 		carregarJanelaIndicadores();
 	}
@@ -246,6 +330,9 @@ public class MonitorDashboard extends JFrame {
 		navigation.add(navButton("  Simulação", "simulation", false));
 		navigation.add(navButton("  Importação CSV", "import", false));
 		navigation.add(navButton("  Configurações", "config", false));
+		if (api.isAdmin()) {
+			navigation.add(navButton("  Trabalhadores", "workers", false));
+		}
 
 		JPanel sideContent = new JPanel(new BorderLayout());
 		sideContent.setOpaque(false);
@@ -278,8 +365,11 @@ public class MonitorDashboard extends JFrame {
 		navigationButtons.add(button);
 		button.addActionListener(event -> {
 			pageLayout.show(pages, page);
+			currentPage = page;
 			if (page.equals("history")) {
 				carregarHistorico();
+			} else if (page.equals("workers")) {
+				carregarTrabalhadores();
 			}
 			for (JButton navigationButton : navigationButtons) {
 				styleNavigationButton(navigationButton, navigationButton == button);
@@ -317,6 +407,9 @@ public class MonitorDashboard extends JFrame {
 		pages.add(buildSimulationPage(), "simulation");
 		pages.add(buildImportPage(), "import");
 		pages.add(buildConfigPage(), "config");
+		if (api.isAdmin()) {
+			pages.add(buildWorkersPage(), "workers");
+		}
 		content.add(pages, BorderLayout.CENTER);
 		return content;
 	}
@@ -337,11 +430,13 @@ public class MonitorDashboard extends JFrame {
 		JPanel actions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 2));
 		actions.setOpaque(false);
 		styleButton(refreshButton, false);
+		styleButton(logoutButton, false);
 		styleButton(addReadingButton, true);
 		styleButton(addMachineButton, true);
 		actions.add(refreshButton);
 		actions.add(addReadingButton);
 		actions.add(addMachineButton);
+		actions.add(logoutButton);
 
 		header.add(heading, BorderLayout.CENTER);
 		header.add(actions, BorderLayout.EAST);
@@ -362,15 +457,15 @@ public class MonitorDashboard extends JFrame {
 		monitorCard.setLayout(new BorderLayout(0, 12));
 		JPanel cardHeader = new JPanel(new BorderLayout());
 		cardHeader.setOpaque(false);
-		cardHeader.add(sectionTitle("Acompanhamento ao vivo"), BorderLayout.WEST);
-		overviewWindow.setForeground(BLUE);
-		overviewWindow.setFont(new Font(Font.SANS_SERIF, Font.BOLD, 10));
+		cardHeader.add(sectionTitle("Indicadores de produção"), BorderLayout.WEST);
 		styleButton(exportIndicatorsButton, false);
+		styleButton(clearOverviewPanelButton, false);
 		exportIndicatorsButton.setEnabled(false);
 		JPanel cardActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
 		cardActions.setOpaque(false);
-		cardActions.add(overviewWindow);
+		adicionarSeletorPeriodo(cardActions, overviewPeriodSelector);
 		cardActions.add(exportIndicatorsButton);
+		cardActions.add(clearOverviewPanelButton);
 		cardHeader.add(cardActions, BorderLayout.EAST);
 		monitorCard.add(cardHeader, BorderLayout.NORTH);
 
@@ -413,7 +508,12 @@ public class MonitorDashboard extends JFrame {
 		topo.setOpaque(false);
 		topo.add(orientacao, BorderLayout.CENTER);
 		styleButton(importCsvButton, true);
-		topo.add(importCsvButton, BorderLayout.EAST);
+		styleButton(clearImportPanelButton, false);
+		JPanel acoesImportacao = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+		acoesImportacao.setOpaque(false);
+		acoesImportacao.add(importCsvButton);
+		acoesImportacao.add(clearImportPanelButton);
+		topo.add(acoesImportacao, BorderLayout.EAST);
 
 		JTable rejeitadas = createTable(rejectedImportModel, -1);
 		rejeitadas.getColumnModel().getColumn(1).setPreferredWidth(360);
@@ -463,11 +563,33 @@ public class MonitorDashboard extends JFrame {
 		acoes.add(saveConfigButton);
 		acoes.add(loadConfigButton);
 
+		JPanel versoes = new JPanel(new BorderLayout(8, 8));
+		versoes.setOpaque(false);
+		JLabel versoesLabel = new JLabel("Versões anteriores (criadas antes de alterações importantes)");
+		versoesLabel.setForeground(NAVY);
+		versionSelector.setRenderer((list, value, index, selected, focused) ->
+				new JLabel(value == null ? "" : "#" + value.id() + " · "
+						+ value.criadoEm() + " · " + value.descricao()));
+		JPanel acoesVersao = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+		acoesVersao.setOpaque(false);
+		styleButton(restoreVersionButton, true);
+		restoreVersionButton.setEnabled(false);
+		versionSelector.addActionListener(event ->
+				restoreVersionButton.setEnabled(versionSelector.getSelectedItem() != null));
+		acoesVersao.add(versionSelector);
+		acoesVersao.add(restoreVersionButton);
+		versoes.add(versoesLabel, BorderLayout.NORTH);
+		versoes.add(acoesVersao, BorderLayout.CENTER);
+
 		JPanel conteudo = new JPanel(new BorderLayout(0, 16));
 		conteudo.setOpaque(false);
 		conteudo.add(informacoes, BorderLayout.NORTH);
-		conteudo.add(janelaControle, BorderLayout.CENTER);
-		conteudo.add(acoes, BorderLayout.SOUTH);
+		JPanel controles = new JPanel(new GridLayout(0, 1, 0, 16));
+		controles.setOpaque(false);
+		controles.add(janelaControle);
+		controles.add(acoes);
+		controles.add(versoes);
+		conteudo.add(controles, BorderLayout.CENTER);
 		page.add(conteudo, BorderLayout.CENTER);
 		return page;
 	}
@@ -477,12 +599,14 @@ public class MonitorDashboard extends JFrame {
 		page.setLayout(new BorderLayout(0, 18));
 		page.add(sectionTitle("Simulador de máquinas"), BorderLayout.NORTH);
 
-		JPanel scenarios = new JPanel(new GridLayout(1, 3, 12, 0));
+		JPanel scenarios = new JPanel(new GridLayout(1, 4, 12, 0));
 		scenarios.setOpaque(false);
 		scenarios.add(scenarioCard("Produção normal",
 				CenarioSimulacao.PRODUCAO_NORMAL.descricao()));
 		scenarios.add(scenarioCard("Baixa produção",
 				CenarioSimulacao.BAIXA_PRODUCAO.descricao()));
+		scenarios.add(scenarioCard("Superprodução",
+				CenarioSimulacao.SUPERPRODUCAO.descricao()));
 		scenarios.add(scenarioCard("Ausência de envio",
 				CenarioSimulacao.AUSENCIA_ENVIO.descricao()));
 
@@ -522,17 +646,26 @@ public class MonitorDashboard extends JFrame {
 		JPanel cardHeader = new JPanel(new BorderLayout());
 		cardHeader.setOpaque(false);
 		cardHeader.add(sectionTitle("Máquinas monitoradas"), BorderLayout.WEST);
-		JLabel hint = new JLabel("Os indicadores são atualizados automaticamente a cada 10 segundos");
+		JLabel hint = new JLabel("Produção e situação no período selecionado");
 		hint.setForeground(MUTED);
 		hint.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
-		cardHeader.add(hint, BorderLayout.EAST);
+		JPanel headerActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+		headerActions.setOpaque(false);
+		adicionarSeletorPeriodo(headerActions, machinesPeriodSelector);
+		styleButton(clearMachinesPanelButton, false);
+		headerActions.add(hint);
+		headerActions.add(clearMachinesPanelButton);
+		cardHeader.add(headerActions, BorderLayout.EAST);
 		page.add(cardHeader, BorderLayout.NORTH);
 		page.add(tableScroll(machineTable), BorderLayout.CENTER);
 		styleButton(editMachineButton, false);
 		editMachineButton.setEnabled(false);
+		deleteMachineButton.setEnabled(false);
 		JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
 		actions.setOpaque(false);
+		styleButton(deleteMachineButton, false);
 		actions.add(editMachineButton);
+		actions.add(deleteMachineButton);
 		page.add(actions, BorderLayout.SOUTH);
 		return page;
 	}
@@ -543,10 +676,15 @@ public class MonitorDashboard extends JFrame {
 		JPanel cardHeader = new JPanel(new BorderLayout());
 		cardHeader.setOpaque(false);
 		cardHeader.add(sectionTitle("Central de alertas"), BorderLayout.WEST);
-		JLabel hint = new JLabel("Reconheça para sinalizar que o alerta está sendo tratado");
-		hint.setForeground(MUTED);
-		hint.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
-		cardHeader.add(hint, BorderLayout.EAST);
+		alertPeriodHint.setForeground(MUTED);
+		alertPeriodHint.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 11));
+		styleButton(clearAlertsPanelButton, false);
+		JPanel headerActions = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+		headerActions.setOpaque(false);
+		adicionarSeletorPeriodo(headerActions, alertsPeriodSelector);
+		headerActions.add(alertPeriodHint);
+		headerActions.add(clearAlertsPanelButton);
+		cardHeader.add(headerActions, BorderLayout.EAST);
 		page.add(cardHeader, BorderLayout.NORTH);
 		page.add(tableScroll(alertTable), BorderLayout.CENTER);
 
@@ -565,12 +703,47 @@ public class MonitorDashboard extends JFrame {
 		return page;
 	}
 
+	private JPanel buildWorkersPage() {
+		JPanel page = cardPanel();
+		page.setLayout(new BorderLayout(0, 14));
+		JPanel header = new JPanel(new BorderLayout());
+		header.setOpaque(false);
+		header.add(sectionTitle("Gestão de trabalhadores"), BorderLayout.WEST);
+		styleButton(addWorkerButton, true);
+		header.add(addWorkerButton, BorderLayout.EAST);
+		page.add(header, BorderLayout.NORTH);
+		page.add(tableScroll(workerTable), BorderLayout.CENTER);
+
+		JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
+		actions.setOpaque(false);
+		styleButton(editWorkerButton, false);
+		styleButton(toggleWorkerButton, false);
+		editWorkerButton.setEnabled(false);
+		toggleWorkerButton.setEnabled(false);
+		actions.add(editWorkerButton);
+		actions.add(toggleWorkerButton);
+		page.add(actions, BorderLayout.SOUTH);
+		workerTable.getSelectionModel().addListSelectionListener(event -> {
+			if (!event.getValueIsAdjusting()) {
+				atualizarAcoesTrabalhador();
+			}
+		});
+		return page;
+	}
+
 	private JPanel buildHistoryPage() {
 		JPanel page = cardPanel();
 		page.setLayout(new BorderLayout(0, 14));
-		JPanel cardHeader = new JPanel(new BorderLayout(12, 0));
+		JPanel cardHeader = new JPanel(new BorderLayout(0, 8));
 		cardHeader.setOpaque(false);
-		cardHeader.add(sectionTitle("Histórico de leituras"), BorderLayout.WEST);
+		JPanel titleAndPeriod = new JPanel(new BorderLayout());
+		titleAndPeriod.setOpaque(false);
+		titleAndPeriod.add(sectionTitle("Histórico de leituras"), BorderLayout.WEST);
+		JPanel periodControl = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
+		periodControl.setOpaque(false);
+		adicionarSeletorPeriodo(periodControl, historyPeriodSelector);
+		titleAndPeriod.add(periodControl, BorderLayout.EAST);
+		cardHeader.add(titleAndPeriod, BorderLayout.NORTH);
 		JPanel filters = new JPanel(new FlowLayout(FlowLayout.RIGHT, 8, 0));
 		filters.setOpaque(false);
 		historyMachine.setPreferredSize(new Dimension(220, 32));
@@ -578,12 +751,14 @@ public class MonitorDashboard extends JFrame {
 				new JLabel(value == null ? "" : value.nome() + "  ·  " + value.unidade()));
 		styleButton(historyRefreshButton, true);
 		styleButton(exportReadingsButton, false);
+		styleButton(clearHistoryPanelButton, false);
 		exportReadingsButton.setEnabled(false);
 		historyRefreshButton.addActionListener(event -> carregarHistorico());
 		filters.add(historyMachine);
 		filters.add(historyRefreshButton);
 		filters.add(exportReadingsButton);
-		cardHeader.add(filters, BorderLayout.EAST);
+		filters.add(clearHistoryPanelButton);
+		cardHeader.add(filters, BorderLayout.SOUTH);
 		page.add(cardHeader, BorderLayout.NORTH);
 		JPanel chartCard = cardPanel();
 		chartCard.setLayout(new BorderLayout(0, 8));
@@ -606,9 +781,12 @@ public class MonitorDashboard extends JFrame {
 		page.add(historySplit, BorderLayout.CENTER);
 		styleButton(editReadingButton, false);
 		editReadingButton.setEnabled(false);
+		deleteReadingButton.setEnabled(false);
 		JPanel actions = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
 		actions.setOpaque(false);
+		styleButton(deleteReadingButton, false);
 		actions.add(editReadingButton);
+		actions.add(deleteReadingButton);
 		page.add(actions, BorderLayout.SOUTH);
 		return page;
 	}
@@ -666,6 +844,17 @@ public class MonitorDashboard extends JFrame {
 		table.getTableHeader().setBackground(new Color(248, 250, 252));
 		table.getTableHeader().setPreferredSize(new Dimension(0, 38));
 		table.setDefaultRenderer(Object.class, new StatusRenderer(statusColumn));
+		table.setDefaultRenderer(BigDecimal.class, new DefaultTableCellRenderer() {
+			@Override
+			public Component getTableCellRendererComponent(
+					JTable target, Object value, boolean selected, boolean focused, int row, int column) {
+				super.getTableCellRendererComponent(target, value, selected, focused, row, column);
+				setText(value instanceof BigDecimal decimal ? NUMBER_FORMAT.format(decimal) : "");
+				setHorizontalAlignment(SwingConstants.RIGHT);
+				setBorder(BorderFactory.createEmptyBorder(0, 9, 0, 9));
+				return this;
+			}
+		});
 		table.setDefaultRenderer(LocalDateTime.class, new DefaultTableCellRenderer() {
 			@Override
 			public Component getTableCellRendererComponent(
@@ -711,31 +900,94 @@ public class MonitorDashboard extends JFrame {
 		button.setCursor(Cursor.getPredefinedCursor(Cursor.HAND_CURSOR));
 	}
 
+	private void configurarSeletorPeriodo(
+			JComboBox<PeriodoExibicao> selector, Consumer<PeriodoExibicao> onChange) {
+		selector.addActionListener(event -> {
+			if (selector.getSelectedItem() instanceof PeriodoExibicao periodo) {
+				onChange.accept(periodo);
+			}
+		});
+	}
+
+	private void adicionarSeletorPeriodo(JPanel parent, JComboBox<PeriodoExibicao> selector) {
+		JLabel label = new JLabel("Período:");
+		label.setForeground(MUTED);
+		label.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 12));
+		selector.setPreferredSize(new Dimension(150, 32));
+		parent.add(label);
+		parent.add(selector);
+	}
+
+	private void pararAtualizacoes() {
+		refreshTimer.stop();
+		fecharPopupAlerta();
+		simulador.close();
+		for (SwingWorker<?, ?> worker : List.copyOf(activeWorkers)) {
+			worker.cancel(true);
+		}
+		activeWorkers.clear();
+	}
+
+	private void encerrarSessao() {
+		pararAtualizacoes();
+		api.encerrarSessao();
+		dispose();
+		logoutAction.run();
+	}
+
 	private void atualizarPainel() {
 		if (refreshInProgress) {
 			return;
 		}
 		refreshInProgress = true;
+		PeriodoExibicao requestedOverviewPeriodo = overviewPeriodo;
+		PeriodoExibicao requestedMachinesPeriodo = machinesPeriodo;
+		PeriodoExibicao requestedAlertsPeriodo = alertsPeriodo;
 		runAsync(() -> {
 			List<MaquinaResponseDTO> loadedMachines = api.listarMaquinas();
-			List<IndicadorProducaoResponseDTO> loadedIndicators = new ArrayList<>();
+			List<IndicadorProducaoResponseDTO> loadedOverviewIndicators = new ArrayList<>();
+			List<IndicadorProducaoResponseDTO> loadedMachineIndicators = new ArrayList<>();
 			for (MaquinaResponseDTO machine : loadedMachines) {
-				loadedIndicators.add(api.buscarIndicadores(machine.id()));
+				IndicadorProducaoResponseDTO overviewIndicator =
+						api.buscarIndicadores(machine.id(), requestedOverviewPeriodo.segundos());
+				loadedOverviewIndicators.add(overviewIndicator);
+				loadedMachineIndicators.add(requestedMachinesPeriodo == requestedOverviewPeriodo
+						? overviewIndicator
+						: api.buscarIndicadores(machine.id(), requestedMachinesPeriodo.segundos()));
 			}
 			return new Snapshot(
 					loadedMachines,
-					loadedIndicators,
+					loadedOverviewIndicators,
+					loadedMachineIndicators,
 					api.listarAlertas(),
-					api.buscarJanelaIndicadoresSegundos());
+					api.buscarJanelaIndicadoresSegundos(),
+					api.listarVersoes(),
+					requestedOverviewPeriodo,
+					requestedMachinesPeriodo,
+					requestedAlertsPeriodo);
 		}, snapshot -> {
 			refreshInProgress = false;
+			if (snapshot.overviewPeriodo() != overviewPeriodo
+					|| snapshot.machinesPeriodo() != machinesPeriodo
+					|| snapshot.alertsPeriodo() != alertsPeriodo) {
+				atualizarPainel();
+				return;
+			}
 			machines = snapshot.machines();
-			indicators = snapshot.indicators();
+			overviewIndicators = snapshot.overviewIndicators();
+			machineIndicators = snapshot.machineIndicators();
 			notificarAlertasNovos(snapshot.alerts());
-			alerts = snapshot.alerts();
-			atualizarTextosJanela(snapshot.janelaIndicadoresSegundos());
-			graficoIndicadores.setDados(machines, indicators);
-			exportIndicatorsButton.setEnabled(!machines.isEmpty() && machines.size() == indicators.size());
+			LocalDateTime inicioPeriodo = LocalDateTime.now().minusSeconds(alertsPeriodo.segundos());
+			alerts = snapshot.alerts().stream()
+					.filter(alert -> alert.estado() != EstadoAlerta.RESOLVIDO
+							|| !alert.criadoEm().isBefore(inicioPeriodo))
+					.toList();
+			windowField.setText(Integer.toString(snapshot.janelaIndicadoresSegundos()));
+			atualizarTextosPeriodos();
+			popularVersoes(snapshot.versoes());
+			graficoIndicadores.setDados(machines, overviewIndicators);
+			exportIndicatorsButton.setEnabled(
+					!machines.isEmpty() && machines.size() == overviewIndicators.size());
 			popularTabelas();
 			atualizarResumo();
 			connectionErrorShown = false;
@@ -744,6 +996,12 @@ public class MonitorDashboard extends JFrame {
 			lastUpdated.setText("Última atualização: " + LocalDateTime.now().format(DATE_FORMAT));
 		}, exception -> {
 			refreshInProgress = false;
+			if (requestedOverviewPeriodo != overviewPeriodo
+					|| requestedMachinesPeriodo != machinesPeriodo
+					|| requestedAlertsPeriodo != alertsPeriodo) {
+				atualizarPainel();
+				return;
+			}
 			connectionStatus.setText("●  API indisponível");
 			connectionStatus.setForeground(new Color(183, 57, 68));
 			if (!connectionErrorShown) {
@@ -753,14 +1011,90 @@ public class MonitorDashboard extends JFrame {
 		});
 	}
 
-	private void atualizarTextosJanela(int segundos) {
-		String descricaoCurta = formatarJanelaCurta(segundos);
-		String descricaoCompleta = formatarJanelaCompleta(segundos);
-		overviewWindow.setText("JANELA MÓVEL  •  " + descricaoCurta);
-		overviewChartTitle.setText("Produção x limite mínimo — janela de " + descricaoCompleta);
-		overviewModel.setColumnIdentifiers(new Object[] {
-				"Máquina", "Produção / " + descricaoCurta, "Limite", "Unidade", "Situação"
+	private void limparPainel(String painel) {
+		switch (painel) {
+			case "overview" -> {
+				overviewModel.setRowCount(0);
+				graficoIndicadores.setDados(List.of(), List.of());
+				machineCount.setText("—");
+				normalCount.setText("—");
+				attentionCount.setText("—");
+				activeAlertCount.setText("—");
+				exportIndicatorsButton.setEnabled(false);
+			}
+			case "machines" -> {
+				machineModel.setRowCount(0);
+				machineTable.clearSelection();
+			}
+			case "alerts" -> {
+				alertModel.setRowCount(0);
+				alertTable.clearSelection();
+			}
+			case "history" -> {
+				historyModel.setRowCount(0);
+				graficoHistorico.setLeituras(List.of());
+				historyTable.clearSelection();
+				exportReadingsButton.setEnabled(false);
+			}
+			case "import" -> rejectedImportModel.setRowCount(0);
+			default -> throw new IllegalArgumentException("Painel desconhecido: " + painel);
+		}
+		atualizarBotaoEditarMaquina();
+		atualizarBotaoEditarLeitura();
+		atualizarBotoesAlerta();
+	}
+
+	private void popularVersoes(List<VersaoSistemaResponseDTO> versoes) {
+		Long versaoSelecionada = versionSelector.getSelectedItem() instanceof VersaoSistemaResponseDTO selecionada
+				? selecionada.id() : null;
+		versionSelector.removeAllItems();
+		for (VersaoSistemaResponseDTO versao : versoes) {
+			versionSelector.addItem(versao);
+			if (versao.id().equals(versaoSelecionada)) {
+				versionSelector.setSelectedItem(versao);
+			}
+		}
+		restoreVersionButton.setEnabled(versionSelector.getSelectedItem() != null);
+	}
+
+	private void restaurarVersaoSelecionada() {
+		if (!(versionSelector.getSelectedItem() instanceof VersaoSistemaResponseDTO versao)) {
+			return;
+		}
+		if (JOptionPane.showConfirmDialog(this,
+				"Restaurar a versão #" + versao.id() + "?",
+				"Restaurar versão",
+				JOptionPane.OK_CANCEL_OPTION, JOptionPane.WARNING_MESSAGE) != JOptionPane.OK_OPTION) {
+			return;
+		}
+		restoreVersionButton.setEnabled(false);
+		runAsync(() -> {
+			api.restaurarVersao(versao.id(), api.codigoTrabalhadorAtual());
+			return null;
+		}, ignored -> {
+			JOptionPane.showMessageDialog(this,
+					"Versão #" + versao.id() + " restaurada. O estado anterior também foi salvo como versão.",
+					"Restauração concluída", JOptionPane.INFORMATION_MESSAGE);
+			atualizarPainel();
+			carregarJanelaIndicadores();
+		}, exception -> {
+			restoreVersionButton.setEnabled(true);
+			exibirErro("Não foi possível restaurar a versão.", exception);
 		});
+	}
+
+	private void atualizarTextosJanela(int segundos) {
+		windowField.setText(Integer.toString(segundos));
+	}
+
+	private void atualizarTextosPeriodos() {
+		overviewChartTitle.setText("Produção x limite mínimo — " + overviewPeriodo.rotuloCompleto());
+		overviewModel.setColumnIdentifiers(new Object[] {
+				"Máquina", "Produção / " + overviewPeriodo.rotuloCurto(), "Limite", "Unidade", "Situação"
+		});
+		alertPeriodHint.setText("Alertas ativos sempre visíveis; resolvidos filtrados: "
+				+ alertsPeriodo.rotuloCompleto());
+		atualizarTituloGraficoHistorico();
 	}
 
 	private void notificarAlertasNovos(List<AlertaResponseDTO> alertasRecebidos) {
@@ -903,22 +1237,6 @@ public class MonitorDashboard extends JFrame {
 		}
 	}
 
-	private String formatarJanelaCurta(int segundos) {
-		if (segundos % 60 == 0) {
-			long minutos = segundos / 60L;
-			return minutos + " MIN";
-		}
-		return segundos + " SEG";
-	}
-
-	private String formatarJanelaCompleta(int segundos) {
-		if (segundos % 60 == 0) {
-			long minutos = segundos / 60L;
-			return minutos + (minutos == 1 ? " minuto" : " minutos");
-		}
-		return segundos + " segundos";
-	}
-
 	private void popularTabelas() {
 		Long selectedMachineId = historyMachine.getSelectedItem() instanceof MaquinaResponseDTO selected
 				? selected.id() : null;
@@ -944,10 +1262,9 @@ public class MonitorDashboard extends JFrame {
 		atualizarBotaoExportarLeituras();
 
 		overviewModel.setRowCount(0);
-		machineModel.setRowCount(0);
 		for (int index = 0; index < machines.size(); index++) {
 			MaquinaResponseDTO machine = machines.get(index);
-			IndicadorProducaoResponseDTO indicator = indicators.get(index);
+			IndicadorProducaoResponseDTO indicator = overviewIndicators.get(index);
 			String status = statusLabel(indicator.status());
 			overviewModel.addRow(new Object[] {
 					machine.nome(),
@@ -956,6 +1273,12 @@ public class MonitorDashboard extends JFrame {
 					indicator.unidade(),
 					status
 			});
+		}
+
+		machineModel.setRowCount(0);
+		for (int index = 0; index < machines.size(); index++) {
+			MaquinaResponseDTO machine = machines.get(index);
+			IndicadorProducaoResponseDTO indicator = machineIndicators.get(index);
 			machineModel.addRow(new Object[] {
 					machine.id(),
 					machine.nome(),
@@ -966,7 +1289,7 @@ public class MonitorDashboard extends JFrame {
 					machine.manutencaoProgramadaEm(),
 					machine.antecedenciaManutencaoDias(),
 					machine.codigoResponsavelEdicao(),
-					status
+					statusLabel(indicator.status())
 			});
 		}
 
@@ -994,13 +1317,15 @@ public class MonitorDashboard extends JFrame {
 		if (!(historyMachine.getSelectedItem() instanceof MaquinaResponseDTO selectedMachine)) {
 			return;
 		}
-		runAsync(() -> api.listarLeituras(selectedMachine.id()), readings -> {
+		PeriodoExibicao requestedPeriodo = historyPeriodo;
+		runAsync(() -> api.listarLeituras(selectedMachine.id(), requestedPeriodo.segundos()), readings -> {
 			if (!(historyMachine.getSelectedItem() instanceof MaquinaResponseDTO currentMachine)
-					|| !currentMachine.id().equals(selectedMachine.id())) {
+					|| !currentMachine.id().equals(selectedMachine.id())
+					|| requestedPeriodo != historyPeriodo) {
 				return;
 			}
 			graficoHistorico.setLeituras(readings);
-			historyChartTitle.setText("Quantidade por intervalo — " + currentMachine.nome());
+			atualizarTituloGraficoHistorico();
 			historyModel.setRowCount(0);
 			for (LeituraResponseDTO reading : readings.stream()
 					.sorted(java.util.Comparator.comparing(LeituraResponseDTO::inicioIntervalo).reversed())
@@ -1029,9 +1354,11 @@ public class MonitorDashboard extends JFrame {
 		if (destino == null) {
 			return;
 		}
+		PeriodoExibicao periodoExportacao = historyPeriodo;
 		exportReadingsButton.setEnabled(false);
 		runAsync(() -> {
-			List<LeituraResponseDTO> leituras = api.listarLeituras(maquina.id());
+			List<LeituraResponseDTO> leituras =
+					api.listarLeituras(maquina.id(), periodoExportacao.segundos());
 			return ExportadorCsv.exportarLeituras(destino, maquina, leituras);
 		}, arquivo -> {
 			atualizarBotaoExportarLeituras();
@@ -1049,9 +1376,10 @@ public class MonitorDashboard extends JFrame {
 
 	private void atualizarTituloGraficoHistorico() {
 		if (historyMachine.getSelectedItem() instanceof MaquinaResponseDTO maquina) {
-			historyChartTitle.setText("Quantidade por intervalo — " + maquina.nome());
+			historyChartTitle.setText("Quantidade por intervalo — " + maquina.nome()
+					+ " (" + historyPeriodo.rotuloCompleto() + ")");
 		} else {
-			historyChartTitle.setText("Quantidade por intervalo");
+			historyChartTitle.setText("Quantidade por intervalo — " + historyPeriodo.rotuloCompleto());
 		}
 	}
 
@@ -1225,7 +1553,7 @@ public class MonitorDashboard extends JFrame {
 	}
 
 	private void exportarIndicadores() {
-		if (machines.isEmpty() || machines.size() != indicators.size()) {
+		if (machines.isEmpty() || machines.size() != overviewIndicators.size()) {
 			exibirErro("Atualize o painel antes de exportar os indicadores.", null);
 			return;
 		}
@@ -1234,7 +1562,7 @@ public class MonitorDashboard extends JFrame {
 			return;
 		}
 		List<MaquinaResponseDTO> maquinas = List.copyOf(machines);
-		List<IndicadorProducaoResponseDTO> indicadores = List.copyOf(indicators);
+		List<IndicadorProducaoResponseDTO> indicadores = List.copyOf(overviewIndicators);
 		exportIndicatorsButton.setEnabled(false);
 		runAsync(() -> ExportadorCsv.exportarIndicadores(destino, maquinas, indicadores), arquivo -> {
 			exportIndicatorsButton.setEnabled(true);
@@ -1292,7 +1620,7 @@ public class MonitorDashboard extends JFrame {
 									+ exception.getMessage());
 						}));
 				simulationButton.setText("Parar simulação");
-				simulationStatus.setText("Simulação ativa: duas máquinas enviam a cada 60 segundos; uma fica sem envio.");
+				simulationStatus.setText("Simulação ativa: três máquinas enviam a cada 60 segundos; uma fica sem envio.");
 			} catch (RuntimeException exception) {
 				exibirErro("Não foi possível iniciar o simulador.", exception);
 			}
@@ -1324,13 +1652,139 @@ public class MonitorDashboard extends JFrame {
 	}
 
 	private void atualizarResumo() {
-		long normal = indicators.stream().filter(item -> item.status() == StatusProducao.NORMAL).count();
-		long attention = indicators.stream().filter(item -> item.status() != StatusProducao.NORMAL).count();
+		long normal = overviewIndicators.stream().filter(item -> item.status() == StatusProducao.NORMAL).count();
+		long attention = overviewIndicators.stream().filter(item -> item.status() != StatusProducao.NORMAL).count();
 		long activeAlerts = alerts.stream().filter(item -> item.estado() != EstadoAlerta.RESOLVIDO).count();
 		machineCount.setText(Integer.toString(machines.size()));
 		normalCount.setText(Long.toString(normal));
 		attentionCount.setText(Long.toString(attention));
 		activeAlertCount.setText(Long.toString(activeAlerts));
+	}
+
+	private void carregarTrabalhadores() {
+		runAsync(api::listarTrabalhadores, carregados -> {
+			workers = carregados;
+			workerModel.setRowCount(0);
+			for (TrabalhadorResponseDTO trabalhador : workers) {
+				workerModel.addRow(new Object[] {
+						trabalhador.id(),
+						trabalhador.codigo(),
+						trabalhador.nome(),
+						trabalhador.perfil(),
+						trabalhador.ativo() ? "ATIVO" : "DESATIVADO"
+				});
+			}
+			atualizarAcoesTrabalhador();
+		}, exception -> exibirErro("Não foi possível carregar os trabalhadores.", exception));
+	}
+
+	private void cadastrarTrabalhador() {
+		JTextField codigo = formField("Código único");
+		JTextField nome = formField("Nome completo");
+		javax.swing.JPasswordField senha = new javax.swing.JPasswordField(24);
+		JComboBox<PerfilTrabalhador> perfil = comboPerfil(PerfilTrabalhador.TRABALHADOR);
+		JPanel form = formPanel(
+				"Código do trabalhador", codigo,
+				"Nome", nome,
+				"Senha (mínimo 12 caracteres)", senha,
+				"Perfil", perfil);
+		if (JOptionPane.showConfirmDialog(this, form, "Cadastrar trabalhador",
+				JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
+			return;
+		}
+		try {
+			String senhaInformada = new String(senha.getPassword());
+			TrabalhadorRequestDTO request = new TrabalhadorRequestDTO(
+					required(codigo.getText(), "Informe o código."),
+					required(nome.getText(), "Informe o nome."),
+					senhaInformada,
+					(PerfilTrabalhador) perfil.getSelectedItem(),
+					true);
+			runAsync(() -> api.cadastrarTrabalhador(request), ignored -> carregarTrabalhadores(),
+					exception -> exibirErro("Não foi possível cadastrar o trabalhador.", exception));
+		} catch (IllegalArgumentException exception) {
+			exibirErro("Confira os dados do trabalhador.", exception);
+		}
+	}
+
+	private void editarTrabalhadorSelecionado() {
+		TrabalhadorResponseDTO trabalhador = trabalhadorSelecionado();
+		if (trabalhador == null) {
+			return;
+		}
+		JTextField codigo = formField(trabalhador.codigo());
+		JTextField nome = formField(trabalhador.nome());
+		javax.swing.JPasswordField senha = new javax.swing.JPasswordField(24);
+		JComboBox<PerfilTrabalhador> perfil = comboPerfil(trabalhador.perfil());
+		JPanel form = formPanel(
+				"Código", codigo,
+				"Nome", nome,
+				"Nova senha (deixe vazia para manter)", senha,
+				"Perfil", perfil);
+		if (JOptionPane.showConfirmDialog(this, form, "Editar trabalhador",
+				JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
+			return;
+		}
+		try {
+			TrabalhadorRequestDTO request = new TrabalhadorRequestDTO(
+					required(codigo.getText(), "Informe o código."),
+					required(nome.getText(), "Informe o nome."),
+					new String(senha.getPassword()),
+					(PerfilTrabalhador) perfil.getSelectedItem(),
+					null);
+			runAsync(() -> api.atualizarTrabalhador(trabalhador.id(), request),
+					ignored -> carregarTrabalhadores(),
+					exception -> exibirErro("Não foi possível editar o trabalhador.", exception));
+		} catch (IllegalArgumentException exception) {
+			exibirErro("Confira os dados do trabalhador.", exception);
+		}
+	}
+
+	private void alternarAtivoTrabalhadorSelecionado() {
+		TrabalhadorResponseDTO trabalhador = trabalhadorSelecionado();
+		if (trabalhador == null) {
+			return;
+		}
+		String acao = trabalhador.ativo() ? "desativar" : "reativar";
+		if (JOptionPane.showConfirmDialog(this,
+				"Confirma " + acao + " a conta de " + trabalhador.nome()
+						+ "? Os registros históricos serão preservados.",
+				"Confirmar alteração", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE)
+				!= JOptionPane.YES_OPTION) {
+			return;
+		}
+		runAsync(() -> trabalhador.ativo()
+						? api.desativarTrabalhador(trabalhador.id())
+						: api.ativarTrabalhador(trabalhador.id()),
+				ignored -> carregarTrabalhadores(),
+				exception -> exibirErro("Não foi possível alterar o acesso do trabalhador.", exception));
+	}
+
+	private JComboBox<PerfilTrabalhador> comboPerfil(PerfilTrabalhador selecionado) {
+		JComboBox<PerfilTrabalhador> perfil = new JComboBox<>(PerfilTrabalhador.values());
+		perfil.setSelectedItem(selecionado);
+		perfil.setRenderer((list, value, index, selected, focused) ->
+				new JLabel(value == PerfilTrabalhador.ADMIN ? "Administrador" : "Trabalhador"));
+		return perfil;
+	}
+
+	private TrabalhadorResponseDTO trabalhadorSelecionado() {
+		int selectedRow = workerTable.getSelectedRow();
+		if (selectedRow < 0) {
+			return null;
+		}
+		int modelRow = workerTable.convertRowIndexToModel(selectedRow);
+		Long id = ((Number) workerModel.getValueAt(modelRow, 0)).longValue();
+		return workers.stream().filter(worker -> worker.id().equals(id)).findFirst().orElse(null);
+	}
+
+	private void atualizarAcoesTrabalhador() {
+		TrabalhadorResponseDTO selecionado = trabalhadorSelecionado();
+		editWorkerButton.setEnabled(selecionado != null);
+		toggleWorkerButton.setEnabled(selecionado != null);
+		if (selecionado != null) {
+			toggleWorkerButton.setText(selecionado.ativo() ? "Desativar conta" : "Reativar conta");
+		}
 	}
 
 	private void abrirCadastroMaquina() {
@@ -1395,27 +1849,31 @@ public class MonitorDashboard extends JFrame {
 			return;
 		}
 
+		JTextField newId = formField(maquina.id().toString());
 		JTextField name = formField(maquina.nome());
 		JTextField unit = formField(maquina.unidade());
 		JTextField minimum = formField(maquina.limiteMin().toPlainString());
 		JTextField interval = formField(maquina.intervaloSeg().toPlainString());
 		JTextField maximum = formField(maquina.limiteSuperproducao() == null
 				? "" : maquina.limiteSuperproducao().toPlainString());
+		maximum.setToolTipText("Deixe em branco para desativar o alerta de superprodução.");
 		JTextField maintenanceDate = formField(maquina.manutencaoProgramadaEm() == null
 				? "" : maquina.manutencaoProgramadaEm().toString());
 		JTextField maintenanceLead = formField(Integer.toString(maquina.antecedenciaManutencaoDias()));
-		JTextField workerCode = formField("Código cadastrado do trabalhador");
 		JPanel form = formPanel(
+				"ID", newId,
 				"Nome", name,
 				"Unidade", unit,
 				"Limite mínimo", minimum,
+				"Limite máximo (opcional)", maximum,
 				"Intervalo de leitura (segundos)", interval,
-				"Limite de superprodução (opcional)", maximum,
 				"Data da manutenção programada (AAAA-MM-DD, opcional)", maintenanceDate,
-				"Antecedência do alerta (dias)", maintenanceLead,
-				"Código do responsável pela edição", workerCode);
+				"Antecedência do alerta (dias)", maintenanceLead);
+		JScrollPane scrollForm = new JScrollPane(form);
+		scrollForm.setPreferredSize(new Dimension(480, 420));
+		scrollForm.setBorder(BorderFactory.createEmptyBorder());
 
-		if (JOptionPane.showConfirmDialog(this, form, "Editar máquina",
+		if (JOptionPane.showConfirmDialog(this, scrollForm, "Editar máquina",
 				JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
 			return;
 		}
@@ -1429,12 +1887,55 @@ public class MonitorDashboard extends JFrame {
 					dataOpcional(maintenanceDate.getText()),
 					Integer.parseInt(required(maintenanceLead.getText(),
 							"Informe a antecedência do alerta.")),
-					required(workerCode.getText(), "Informe o código do responsável."));
+					api.codigoTrabalhadorAtual(),
+					Long.valueOf(required(newId.getText(), "Informe o ID da máquina.")));
 			runAsync(() -> api.atualizarMaquina(machineId, request), ignored -> atualizarPainel(),
 					exception -> exibirErro("Não foi possível editar a máquina.", exception));
 		} catch (IllegalArgumentException exception) {
 			exibirErro("Confira os dados da máquina.", exception);
 		}
+	}
+
+	private void excluirMaquinaSelecionada() {
+		int selectedRow = machineTable.getSelectedRow();
+		if (selectedRow < 0) {
+			return;
+		}
+		int modelRow = machineTable.convertRowIndexToModel(selectedRow);
+		Long machineId = ((Number) machineModel.getValueAt(modelRow, 0)).longValue();
+		String machineName = Objects.toString(machineModel.getValueAt(modelRow, 1), "");
+		if (JOptionPane.showConfirmDialog(this,
+				"Excluir \"" + machineName + "\" e todas as leituras e alertas associados?",
+				"Confirmar exclusão", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE)
+				!= JOptionPane.YES_OPTION) {
+			return;
+		}
+		String codigo = api.codigoTrabalhadorAtual();
+		runAsync(() -> {
+			api.excluirMaquina(machineId, codigo);
+			return null;
+		}, ignored -> atualizarPainel(),
+				exception -> exibirErro("Não foi possível excluir a máquina.", exception));
+	}
+
+	private void excluirLeituraSelecionada() {
+		int selectedRow = historyTable.getSelectedRow();
+		if (selectedRow < 0) {
+			return;
+		}
+		int modelRow = historyTable.convertRowIndexToModel(selectedRow);
+		Long readingId = ((Number) historyModel.getValueAt(modelRow, 0)).longValue();
+		if (JOptionPane.showConfirmDialog(this, "Excluir a leitura #" + readingId + "?",
+				"Confirmar exclusão", JOptionPane.YES_NO_OPTION, JOptionPane.WARNING_MESSAGE)
+				!= JOptionPane.YES_OPTION) {
+			return;
+		}
+		String codigo = api.codigoTrabalhadorAtual();
+		runAsync(() -> {
+			api.excluirLeitura(readingId, codigo);
+			return null;
+		}, ignored -> atualizarPainel(),
+				exception -> exibirErro("Não foi possível excluir a leitura.", exception));
 	}
 
 	private void editarLeituraSelecionada() {
@@ -1450,18 +1951,18 @@ public class MonitorDashboard extends JFrame {
 		BigDecimal quantityValue = (BigDecimal) historyModel.getValueAt(modelRow, 4);
 		String unitValue = Objects.toString(historyModel.getValueAt(modelRow, 5), "");
 
+		JTextField newId = formField(readingId.toString());
 		JTextField quantity = formField(quantityValue.toPlainString());
 		JTextField start = formField(startValue.format(REQUEST_FORMAT));
 		JTextField end = formField(endValue.format(REQUEST_FORMAT));
 		JTextField unit = formField(unitValue);
-		JTextField workerCode = formField("Código cadastrado do trabalhador");
 		JPanel form = formPanel(
+				"ID", newId,
 				"Máquina", formField(maquina.nome()),
 				"Quantidade", quantity,
 				"Início do intervalo (AAAA-MM-DDTHH:MM:SS)", start,
 				"Fim do intervalo (AAAA-MM-DDTHH:MM:SS)", end,
-				"Unidade", unit,
-				"Código do responsável pela edição", workerCode);
+				"Unidade", unit);
 		if (JOptionPane.showConfirmDialog(this, form, "Editar leitura",
 				JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
 			return;
@@ -1474,7 +1975,8 @@ public class MonitorDashboard extends JFrame {
 					new BigDecimal(required(quantity.getText(), "Informe a quantidade.").replace(',', '.')),
 					required(unit.getText(), "Informe a unidade."),
 					eventKey,
-					required(workerCode.getText(), "Informe o código do responsável."));
+					api.codigoTrabalhadorAtual(),
+					Long.valueOf(required(newId.getText(), "Informe o ID da leitura.")));
 			runAsync(() -> api.atualizarLeitura(readingId, request), ignored -> carregarHistorico(),
 					exception -> exibirErro("Não foi possível editar a leitura.", exception));
 		} catch (IllegalArgumentException exception) {
@@ -1574,25 +2076,19 @@ public class MonitorDashboard extends JFrame {
 			return;
 		}
 		AlertaResponseDTO alert = alerts.get(alertTable.convertRowIndexToModel(selectedRow));
-		JTextField workerCode = formField("Código cadastrado do trabalhador");
 		JTextArea observations = new JTextArea(4, 24);
 		observations.setLineWrap(true);
 		observations.setWrapStyleWord(true);
-		Object[] campos = action == AcaoAlerta.RECONHECER
-				? new Object[] { "Código do trabalhador", workerCode }
-				: new Object[] {
-						"Código do trabalhador", workerCode,
-						"Observações da intervenção", new JScrollPane(observations)
-				};
+		Object conteudo = action == AcaoAlerta.RECONHECER
+				? "Confirma o reconhecimento deste alerta?"
+				: formPanel("Observações da intervenção", new JScrollPane(observations));
 		if (JOptionPane.showConfirmDialog(
-				this, formPanel(campos), tituloAcaoAlerta(action),
+				this, conteudo, tituloAcaoAlerta(action),
 				JOptionPane.OK_CANCEL_OPTION, JOptionPane.PLAIN_MESSAGE) != JOptionPane.OK_OPTION) {
 			return;
 		}
-		String codigo;
 		String textoObservacoes;
 		try {
-			codigo = required(workerCode.getText(), "Informe o código do trabalhador.");
 			textoObservacoes = action == AcaoAlerta.RECONHECER
 					? "" : required(observations.getText(), "Informe as observações da intervenção.");
 		} catch (IllegalArgumentException exception) {
@@ -1600,7 +2096,8 @@ public class MonitorDashboard extends JFrame {
 			return;
 		}
 		runAsync(() -> {
-			api.aplicarAcaoAlerta(alert.id(), action, codigo, textoObservacoes);
+			api.aplicarAcaoAlerta(
+					alert.id(), action, api.codigoTrabalhadorAtual(), textoObservacoes);
 			return null;
 		}, ignored -> atualizarPainel(),
 				exception -> exibirErro("Não foi possível atualizar o alerta.", exception));
@@ -1626,16 +2123,20 @@ public class MonitorDashboard extends JFrame {
 	}
 
 	private void atualizarBotaoEditarMaquina() {
-		editMachineButton.setEnabled(machineTable.getSelectedRow() >= 0);
+		boolean selected = machineTable.getSelectedRow() >= 0;
+		editMachineButton.setEnabled(selected);
+		deleteMachineButton.setEnabled(selected);
 	}
 
 	private void atualizarBotaoEditarLeitura() {
-		editReadingButton.setEnabled(historyTable.getSelectedRow() >= 0);
+		boolean selected = historyTable.getSelectedRow() >= 0;
+		editReadingButton.setEnabled(selected);
+		deleteReadingButton.setEnabled(selected);
 	}
 
 	private <T> void runAsync(Callable<T> operation, Consumer<T> onSuccess, Consumer<Exception> onFailure) {
 		refreshButton.setEnabled(false);
-		new SwingWorker<T, Void>() {
+		SwingWorker<T, Void> worker = new SwingWorker<T, Void>() {
 			@Override
 			protected T doInBackground() throws Exception {
 				return operation.call();
@@ -1643,6 +2144,10 @@ public class MonitorDashboard extends JFrame {
 
 			@Override
 			protected void done() {
+				activeWorkers.remove(this);
+				if (!MonitorDashboard.this.isDisplayable()) {
+					return;
+				}
 				refreshButton.setEnabled(true);
 				try {
 					onSuccess.accept(get());
@@ -1659,7 +2164,9 @@ public class MonitorDashboard extends JFrame {
 					onFailure.accept(exception);
 				}
 			}
-		}.execute();
+		};
+		activeWorkers.add(worker);
+		worker.execute();
 	}
 
 	private void exibirErro(String message, Exception exception) {
@@ -1695,9 +2202,50 @@ public class MonitorDashboard extends JFrame {
 
 	private record Snapshot(
 			List<MaquinaResponseDTO> machines,
-			List<IndicadorProducaoResponseDTO> indicators,
+			List<IndicadorProducaoResponseDTO> overviewIndicators,
+			List<IndicadorProducaoResponseDTO> machineIndicators,
 			List<AlertaResponseDTO> alerts,
-			int janelaIndicadoresSegundos) {}
+			int janelaIndicadoresSegundos,
+			List<VersaoSistemaResponseDTO> versoes,
+			PeriodoExibicao overviewPeriodo,
+			PeriodoExibicao machinesPeriodo,
+			PeriodoExibicao alertsPeriodo) {}
+
+	private enum PeriodoExibicao {
+		ULTIMO_MINUTO(60, "1 min", "último minuto"),
+		ULTIMA_HORA(3_600, "1 h", "última hora"),
+		ULTIMO_DIA(86_400, "1 dia", "último dia"),
+		ULTIMA_SEMANA(604_800, "1 sem", "última semana"),
+		ULTIMO_MES(2_592_000, "1 mês", "último mês"),
+		ULTIMO_ANO(31_536_000, "1 ano", "último ano");
+
+		private final int segundos;
+		private final String rotuloCurto;
+		private final String rotuloCompleto;
+
+		PeriodoExibicao(int segundos, String rotuloCurto, String rotuloCompleto) {
+			this.segundos = segundos;
+			this.rotuloCurto = rotuloCurto;
+			this.rotuloCompleto = rotuloCompleto;
+		}
+
+		int segundos() {
+			return segundos;
+		}
+
+		String rotuloCurto() {
+			return rotuloCurto;
+		}
+
+		String rotuloCompleto() {
+			return rotuloCompleto;
+		}
+
+		@Override
+		public String toString() {
+			return rotuloCompleto;
+		}
+	}
 
 	private static class StatusRenderer extends DefaultTableCellRenderer {
 		private final int statusColumn;

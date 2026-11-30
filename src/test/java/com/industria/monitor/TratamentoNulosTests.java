@@ -139,8 +139,8 @@ class TratamentoNulosTests {
 			client.aplicarAcaoAlerta(1L, AcaoAlerta.RECONHECER, null, null);
 			assertTrue(corpoRecebido.get().contains("\"codigoTrabalhador\":null"));
 
-			assertEquals(300, client.buscarJanelaIndicadoresSegundos());
-			assertEquals(300, client.alterarJanelaIndicadoresSegundos(120));
+			assertEquals(60, client.buscarJanelaIndicadoresSegundos());
+			assertEquals(60, client.alterarJanelaIndicadoresSegundos(120));
 		} finally {
 			servidor.stop(0);
 		}

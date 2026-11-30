@@ -9,6 +9,7 @@ import org.springframework.web.bind.annotation.RestController;
 
 import com.industria.monitor.configuracao.ConfiguracaoMonitoramentoRuntime;
 import com.industria.monitor.dto.configuracao.ConfiguracaoMonitoramentoDTO;
+import com.industria.monitor.service.VersaoSistemaService;
 
 import jakarta.validation.Valid;
 
@@ -17,9 +18,13 @@ import jakarta.validation.Valid;
 public class ConfiguracaoController {
 
 	private final ConfiguracaoMonitoramentoRuntime configuracao;
+	private final VersaoSistemaService versaoService;
 
-	public ConfiguracaoController(ConfiguracaoMonitoramentoRuntime configuracao) {
+	public ConfiguracaoController(
+			ConfiguracaoMonitoramentoRuntime configuracao,
+			VersaoSistemaService versaoService) {
 		this.configuracao = configuracao;
+		this.versaoService = versaoService;
 	}
 
 	@GetMapping
@@ -31,6 +36,9 @@ public class ConfiguracaoController {
 	@PutMapping
 	public ResponseEntity<ConfiguracaoMonitoramentoDTO> alterar(
 			@RequestBody @Valid ConfiguracaoMonitoramentoDTO dto) {
+		if (dto.janelaIndicadoresSegundos() != configuracao.getJanelaIndicadoresSegundos()) {
+			versaoService.criarAntesDeAlteracao("Antes de alterar a janela de indicadores");
+		}
 		configuracao.setJanelaIndicadoresSegundos(dto.janelaIndicadoresSegundos());
 		return ResponseEntity.ok(buscar());
 	}
