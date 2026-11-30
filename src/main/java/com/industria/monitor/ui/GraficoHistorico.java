@@ -15,10 +15,13 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionAdapter;
 import java.awt.geom.Path2D;
 import java.math.BigDecimal;
+import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Locale;
 
 import javax.swing.JComponent;
 
@@ -31,6 +34,8 @@ public class GraficoHistorico extends JComponent {
 	private static final Color TEXT = new Color(91, 105, 124);
 	private static final DateTimeFormatter HORA = DateTimeFormatter.ofPattern("dd/MM HH:mm");
 	private static final DateTimeFormatter DATA_HORA = DateTimeFormatter.ofPattern("dd/MM/yyyy HH:mm:ss");
+	private static final DecimalFormat NUMERO = new DecimalFormat(
+			"#,##0.##", DecimalFormatSymbols.getInstance(Locale.forLanguageTag("pt-BR")));
 
 	private List<LeituraResponseDTO> leituras = List.of();
 	private int indiceHover = -1;
@@ -101,7 +106,7 @@ public class GraficoHistorico extends JComponent {
 				double valorTick = maximo * tick / 4;
 				g.setColor(GRID);
 				g.drawLine(left, y, left + larguraGrafico, y);
-				String texto = String.format(java.util.Locale.forLanguageTag("pt-BR"), "%.2f", valorTick);
+				String texto = NUMERO.format(valorTick);
 				g.setColor(TEXT);
 				FontMetrics metrics = g.getFontMetrics();
 				g.drawString(texto, left - metrics.stringWidth(texto) - 8, y + 4);
@@ -246,7 +251,7 @@ public class GraficoHistorico extends JComponent {
 	}
 
 	private static String texto(BigDecimal valor) {
-		return valor == null ? "—" : valor.toPlainString();
+		return valor == null ? "—" : NUMERO.format(valor);
 	}
 
 	private static String abreviar(String texto, int tamanhoMaximo) {

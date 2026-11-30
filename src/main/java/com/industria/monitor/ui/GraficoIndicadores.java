@@ -15,6 +15,8 @@ import java.awt.event.MouseEvent;
 import java.awt.event.MouseMotionAdapter;
 import java.math.BigDecimal;
 import java.text.DecimalFormat;
+import java.text.DecimalFormatSymbols;
+import java.util.Locale;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -34,7 +36,8 @@ public class GraficoIndicadores extends JComponent {
 	private static final Color BAIXA = new Color(217, 119, 6);
 	private static final Color SEM_DADOS = new Color(183, 57, 68);
 	private static final Color LIMITE = new Color(91, 111, 139);
-	private static final DecimalFormat NUMERO = new DecimalFormat("#,##0.##");
+	private static final DecimalFormat NUMERO = new DecimalFormat(
+			"#,##0.##", DecimalFormatSymbols.getInstance(Locale.forLanguageTag("pt-BR")));
 
 	private List<Ponto> pontos = List.of();
 	private int indiceHover = -1;

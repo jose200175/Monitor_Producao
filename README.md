@@ -1,14 +1,19 @@
 # Monitor de Produção
 
-Aplicação de monitoramento industrial composta por uma API REST Spring Boot e um cliente desktop Swing. O painel consulta a API, acompanha indicadores na janela móvel de cinco minutos, compara produção e limite mínimo em um gráfico, exibe a série temporal das leituras no histórico, permite cadastrar máquinas e registrar leituras e trata alertas. As legendas identificam as cores e, ao passar o mouse sobre os gráficos, são exibidos os valores correspondentes.
+Aplicação de monitoramento industrial composta por uma API REST Spring Boot e um cliente desktop Swing. O painel consulta a API, acompanha indicadores de produção, permite selecionar períodos móveis de um minuto a um ano, exibe o histórico das leituras e trata alertas. As senhas são armazenadas com hash e a API exige autenticação; use HTTPS ao conectar a um servidor remoto.
 
 ## Executar localmente
 
-Use Java 17 ou superior. Em um terminal, inicie a API:
+Use Java 17 ou superior. Configure o primeiro administrador por variáveis de ambiente e, em um terminal, inicie a API:
 
 ```powershell
+$env:MONITOR_ADMIN_CODE = "ADMIN-TESTE"
+$env:MONITOR_ADMIN_NAME = "Administrador"
+$env:MONITOR_ADMIN_PASSWORD = "substitua-por-uma-senha-forte"
 .\mvnw.cmd spring-boot:run
 ```
+
+As senhas devem ter pelo menos 12 caracteres. O bootstrap cria ou promove esse código somente quando não existe administrador ativo; depois disso, as contas são gerenciadas pela interface. Se o banco já contém trabalhadores, o código configurado pode ser o de um deles. No perfil `dev`, `ADMIN-TESTE` é o código padrão quando `MONITOR_ADMIN_CODE` não é definido; basta configurar `MONITOR_ADMIN_PASSWORD` para habilitar o login. Em outros perfis, defina também `MONITOR_ADMIN_CODE`. Fechar a janela de login pelo **X** cancela a entrada e encerra o cliente. Sem um administrador inicial ou outro administrador ativo, o login não será possível.
 
 Em outro terminal, inicie o cliente Swing:
 
@@ -50,9 +55,9 @@ Os resultados detalhados ficam em `target/surefire-reports`. Use Java 17 ou supe
 
 ## Simulador de máquinas
 
-Na seção **Simulação** do cliente, **Iniciar simulação** cadastra (se necessário) três máquinas e envia leituras a cada 60 segundos para os cenários de produção normal e baixa. A máquina do cenário de ausência fica cadastrada sem receber leituras para permitir a detecção de ausência pela API. **Gerar CSV com 100 leituras** cria `dados/leituras_sinteticas.csv`, com 100 registros, intervalo, quantidade, unidade e chave do evento.
+Na seção **Simulação** do cliente, **Iniciar simulação** cadastra (se necessário) quatro máquinas e envia leituras a cada 60 segundos para os cenários de produção normal, baixa e superprodução. A máquina do cenário de superprodução tem limite máximo configurado e envia acima dele; a máquina do cenário de ausência fica cadastrada sem receber leituras. **Gerar CSV com 100 leituras** cria `dados/leituras_sinteticas.csv`, distribuídas pelos quatro cenários.
 
-Para instalações existentes usando o perfil `prod`, aplique os scripts de banco pendentes antes de iniciar a nova versão: `src/main/resources/db/migration/V2__chave_evento_leitura.sql` (se ainda não aplicado) e `src/main/resources/db/migration/V3__maintenance_workers_and_alerts.sql`. O perfil `dev` atualiza a estrutura automaticamente.
+Para instalações existentes usando o perfil `prod`, aplique os scripts de banco pendentes antes de iniciar a nova versão: `src/main/resources/db/migration/V2__chave_evento_leitura.sql`, `V3__maintenance_workers_and_alerts.sql`, `V4__system_versions.sql` e `V5__worker_accounts_and_roles.sql`, conforme os scripts ainda não aplicados. O perfil `dev` atualiza a estrutura automaticamente.
 
 ## Exportar dados
 
@@ -64,18 +69,14 @@ Na barra lateral, use **Importação CSV** para selecionar um arquivo de leitura
 
 Use **Configurações** para salvar ou restaurar o arquivo binário `monitor-config.dat`. O arquivo contém assinatura, versão, janela de indicadores, limite de ausência e os limites e intervalos das máquinas monitoradas. Se o cliente Swing já estiver aberto, feche-o e execute novamente `.\mvnw.cmd exec:java` para carregar a interface atualizada.
 
-Na página **Configurações**, informe uma quantidade inteira de segundos no campo **Nova janela** e use **Aplicar janela**. A API recalcula imediatamente os indicadores usando esse período. Ao salvar, a janela atual é gravada no arquivo binário; ao restaurar, ela é reaplicada automaticamente.
+Os painéis de indicadores, máquinas, alertas e histórico têm seletores de período independentes: último minuto, hora, dia, semana, mês (30 dias) ou ano (365 dias). Máquinas e alertas ainda ativos continuam visíveis como estado operacional atual; alertas resolvidos e leituras seguem o período selecionado no respectivo painel. A exportação de indicadores e de leituras respeita o período de seu painel. Essas seleções não alteram a janela operacional configurada em **Configurações**.
 
 ## Edição, manutenção e alertas
 
-Os cabeçalhos das tabelas podem ser clicados para ordenar os registros. Em **Máquinas**, selecione uma máquina e use **Editar máquina** para ajustar limites, programar a data da manutenção e definir quantos dias antes deve surgir o alerta. O limite de superprodução é comparado com a produção acumulada na janela de indicadores. Na aba **Histórico**, selecione uma leitura e use **Editar leitura**. As edições exigem um código de trabalhador cadastrado.
+Os cabeçalhos das tabelas podem ser clicados para ordenar os registros. Em **Máquinas** e **Histórico**, selecione um registro e use **Editar** para alterar seus dados e, se necessário, seu ID na mesma operação. Exclusões e edições exigem um código de trabalhador cadastrado; a troca de ID da máquina preserva os vínculos com leituras e alertas.
 
-Antes de editar registros em `prod`, cadastre os trabalhadores na tabela `trabalhadores` (a aplicação valida o código informado contra esse cadastro). Exemplo:
+Cada painel tem seu próprio botão **Limpar painel**. Ele limpa a visualização atual sem apagar registros; os dados voltam a aparecer na próxima atualização automática, limitados ao período selecionado.
 
-```sql
-INSERT INTO trabalhadores (codigo, nome) VALUES ('TRAB-001', 'Nome do trabalhador');
-```
+Em **Configurações**, a lista de versões é atualizada automaticamente junto com o painel e contém snapshots criados antes de alterações importantes (edições, exclusões, ações manuais em alertas e mudanças na janela). Leituras novas não criam uma versão. Selecione uma versão e informe o código de um trabalhador cadastrado para restaurar máquinas, leituras, alertas e a janela de indicadores. O estado atual também é salvo como versão antes da restauração.
 
-Reconhecer, resolver ou colocar um alerta em manutenção exige o código do responsável; resolver e colocar em manutenção também exige observações. Alertas novos geram uma janela de notificação no cliente Swing. A antecedência da manutenção é configurada por máquina.
-
-No perfil `dev`, a aplicação cadastra automaticamente o trabalhador `ADMIN-TESTE` para facilitar a execução local. Outros trabalhadores podem ser inseridos pela console H2 (`http://localhost:8080/h2-console`, JDBC URL `jdbc:h2:mem:monitor`, usuário `sa`, senha vazia) enquanto a API estiver em execução. Esse banco é em memória e os trabalhadores inseridos manualmente são perdidos ao reiniciar a API; o `ADMIN-TESTE` é recriado na inicialização. Esse cadastro automático não é habilitado em `prod`.
+Após entrar com uma conta admin, use **Trabalhadores** para cadastrar contas de trabalhador ou admin, editar código/nome/perfil/senha e desativar ou reativar contas. A desativação preserva os registros históricos associados. Contas existentes sem senha precisam receber uma senha pelo admin antes de poderem entrar. Use **Sair** no cabeçalho para voltar à tela de login sem fechar a aplicação. Reconhecer, resolver ou colocar um alerta em manutenção usa a identidade autenticada; resolver e colocar em manutenção também exige observações.

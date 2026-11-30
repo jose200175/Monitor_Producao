@@ -3,6 +3,7 @@ package com.industria.monitor.controller;
 import java.util.List;
 
 import org.springframework.http.ResponseEntity;
+import org.springframework.security.core.Authentication;
 import org.springframework.web.bind.annotation.GetMapping;
 import org.springframework.web.bind.annotation.PatchMapping;
 import org.springframework.web.bind.annotation.PathVariable;
@@ -34,8 +35,9 @@ public class AlertaController {
 	@PatchMapping("/{alertaId}")
 	public ResponseEntity<AlertaResponseDTO> aplicarAcao(
 			@PathVariable Long alertaId,
-			@RequestBody @Valid AcaoAlertaRequestDTO dto) {
+			@RequestBody @Valid AcaoAlertaRequestDTO dto,
+			Authentication authentication) {
 		return ResponseEntity.ok(service.aplicarAcao(
-				alertaId, dto.acao(), dto.codigoTrabalhador(), dto.observacoes()));
+				alertaId, dto.acao(), authentication.getName(), dto.observacoes()));
 	}
 }

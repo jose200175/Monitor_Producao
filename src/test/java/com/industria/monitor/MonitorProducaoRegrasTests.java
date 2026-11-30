@@ -83,13 +83,13 @@ class MonitorProducaoRegrasTests {
 	}
 
 	@Test
-	void calculaIndicadoresNaJanelaDeCincoMinutosEUsaOLimiteDaMaquina() {
+	void calculaIndicadoresNaJanelaDeUmMinutoEUsaOLimiteDaMaquina() {
 		LocalDateTime agora = LocalDateTime.now();
 		Maquina limiteMaior = criarMaquina("Prensa A", "10");
 		Maquina limiteMenor = criarMaquina("Prensa B", "8");
-		criarLeitura(limiteMaior, agora.minusMinutes(6), agora.minusMinutes(5), "100");
-		criarLeitura(limiteMaior, agora.minusMinutes(4), agora.minusMinutes(3), "9");
-		criarLeitura(limiteMenor, agora.minusMinutes(4), agora.minusMinutes(3), "9");
+		criarLeitura(limiteMaior, agora.minusMinutes(2), agora.minusMinutes(1), "100");
+		criarLeitura(limiteMaior, agora.minusSeconds(30), agora, "9");
+		criarLeitura(limiteMenor, agora.minusSeconds(30), agora, "9");
 
 		IndicadorProducaoResponseDTO indicadorA = leituraService.buscarIndicadores(limiteMaior.getId());
 		IndicadorProducaoResponseDTO indicadorB = leituraService.buscarIndicadores(limiteMenor.getId());

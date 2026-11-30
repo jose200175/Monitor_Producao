@@ -10,7 +10,8 @@ public record LeituraRequestDTO(
 	    BigDecimal quantidade,
 	    String unidade,
 	    String chaveEvento,
-	    String codigoResponsavelEdicao
+	    String codigoResponsavelEdicao,
+	    Long novoId
 ) {
 	public LeituraRequestDTO(
 			Long maquinaId,
@@ -19,7 +20,19 @@ public record LeituraRequestDTO(
 			BigDecimal quantidade,
 			String unidade,
 			String chaveEvento) {
-		this(maquinaId, inicioIntervalo, fimIntervalo, quantidade, unidade, chaveEvento, null);
+		this(maquinaId, inicioIntervalo, fimIntervalo, quantidade, unidade, chaveEvento, null, null);
+	}
+
+	public LeituraRequestDTO(
+			Long maquinaId,
+			LocalDateTime inicioIntervalo,
+			LocalDateTime fimIntervalo,
+			BigDecimal quantidade,
+			String unidade,
+			String chaveEvento,
+			String codigoResponsavelEdicao) {
+		this(maquinaId, inicioIntervalo, fimIntervalo, quantidade, unidade, chaveEvento,
+				codigoResponsavelEdicao, null);
 	}
 
 	public LeituraRequestDTO(
@@ -28,6 +41,6 @@ public record LeituraRequestDTO(
 			LocalDateTime fimIntervalo,
 			BigDecimal quantidade,
 			String unidade) {
-		this(maquinaId, inicioIntervalo, fimIntervalo, quantidade, unidade, null, null);
+		this(maquinaId, inicioIntervalo, fimIntervalo, quantidade, unidade, null, null, null);
 	}
 }

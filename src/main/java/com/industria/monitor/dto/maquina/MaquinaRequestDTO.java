@@ -31,7 +31,9 @@ public record MaquinaRequestDTO(
     @Min(value = 0, message = "A antecedência da manutenção não pode ser negativa")
     Integer antecedenciaManutencaoDias,
 
-    String codigoResponsavelEdicao
+    String codigoResponsavelEdicao,
+
+    Long novoId
 
 ) {
 	public MaquinaRequestDTO(
@@ -39,7 +41,20 @@ public record MaquinaRequestDTO(
 			String unidade,
 			BigDecimal limiteMin,
 			BigDecimal intervaloSeg) {
-		this(nome, unidade, limiteMin, intervaloSeg, null, null, 7, null);
+		this(nome, unidade, limiteMin, intervaloSeg, null, null, 7, null, null);
+	}
+
+	public MaquinaRequestDTO(
+			String nome,
+			String unidade,
+			BigDecimal limiteMin,
+			BigDecimal intervaloSeg,
+			BigDecimal limiteSuperproducao,
+			LocalDate manutencaoProgramadaEm,
+			Integer antecedenciaManutencaoDias,
+			String codigoResponsavelEdicao) {
+		this(nome, unidade, limiteMin, intervaloSeg, limiteSuperproducao,
+				manutencaoProgramadaEm, antecedenciaManutencaoDias, codigoResponsavelEdicao, null);
 	}
 
 	public MaquinaRequestDTO(
@@ -51,6 +66,6 @@ public record MaquinaRequestDTO(
 			LocalDate manutencaoProgramadaEm,
 			Integer antecedenciaManutencaoDias) {
 		this(nome, unidade, limiteMin, intervaloSeg, limiteSuperproducao,
-				manutencaoProgramadaEm, antecedenciaManutencaoDias, null);
+				manutencaoProgramadaEm, antecedenciaManutencaoDias, null, null);
 	}
 }

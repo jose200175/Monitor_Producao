@@ -22,10 +22,15 @@ public class AlertaService {
 
 	private final AlertaRepository repository;
 	private final TrabalhadorRepository trabalhadorRepository;
+	private final VersaoSistemaService versaoService;
 
-	public AlertaService(AlertaRepository repository, TrabalhadorRepository trabalhadorRepository) {
+	public AlertaService(
+			AlertaRepository repository,
+			TrabalhadorRepository trabalhadorRepository,
+			VersaoSistemaService versaoService) {
 		this.repository = repository;
 		this.trabalhadorRepository = trabalhadorRepository;
+		this.versaoService = versaoService;
 	}
 
 	@Transactional
@@ -68,18 +73,21 @@ public class AlertaService {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
 						"Apenas alertas abertos podem ser reconhecidos");
 			}
+			versaoService.criarAntesDeAlteracao("Antes de reconhecer o alerta " + alertaId);
 			alerta.setEstado(EstadoAlerta.RECONHECIDO);
 		} else if (acao == AcaoAlerta.COLOCAR_EM_MANUTENCAO) {
 			exigirObservacoes(observacoes);
 			if (alerta.getEstado() == EstadoAlerta.RESOLVIDO) {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Alerta já está resolvido");
 			}
+			versaoService.criarAntesDeAlteracao("Antes de colocar o alerta " + alertaId + " em manutenção");
 			alerta.setEstado(EstadoAlerta.EM_MANUTENCAO);
 		} else if (acao == AcaoAlerta.RESOLVER) {
 			exigirObservacoes(observacoes);
 			if (alerta.getEstado() == EstadoAlerta.RESOLVIDO) {
 				throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Alerta já está resolvido");
 			}
+			versaoService.criarAntesDeAlteracao("Antes de resolver o alerta " + alertaId);
 			alerta.setEstado(EstadoAlerta.RESOLVIDO);
 		}
 		alerta.setResponsavel(responsavel);
