@@ -7,5 +7,15 @@ public record ConfiguracaoMaquina(
 		String nome,
 		String unidade,
 		BigDecimal limiteMinimo,
-		BigDecimal intervaloSegundos) {
+		BigDecimal intervaloSegundos,
+		BigDecimal limiteSuperproducao) {
+
+	public ConfiguracaoMaquina(
+			Long maquinaId,
+			String nome,
+			String unidade,
+			BigDecimal limiteMinimo,
+			BigDecimal intervaloSegundos) {
+		this(maquinaId, nome, unidade, limiteMinimo, intervaloSegundos, null);
+	}
 }

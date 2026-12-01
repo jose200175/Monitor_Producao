@@ -76,6 +76,8 @@ class CrudVersoesTests {
 
 	@BeforeEach
 	void criarTrabalhadorAutorizado() {
+		configuracao.setJanelaIndicadoresSegundos(60);
+		configuracao.setLimiteAusenciaSegundos(60);
 		if (!trabalhadorRepository.findByCodigo(CODIGO_TRABALHADOR).isPresent()) {
 			Trabalhador trabalhador = new Trabalhador();
 			trabalhador.setCodigo(CODIGO_TRABALHADOR);
@@ -139,6 +141,7 @@ class CrudVersoesTests {
 				maquina.getId(), inicio, inicio.plusSeconds(30), BigDecimal.TEN, "un"));
 		alertaService.abrirSeNecessario(maquina, TipoRegra.LIMITE_MINIMO);
 		configuracao.setJanelaIndicadoresSegundos(420);
+		configuracao.setLimiteAusenciaSegundos(180);
 		versaoService.criarAntesDeAlteracao("Estado base dos testes");
 		Long versaoId = versaoRepository.findAll().stream()
 				.mapToLong(version -> version.getId())
@@ -150,6 +153,7 @@ class CrudVersoesTests {
 		Maquina extra = criarMaquina("Máquina posterior");
 		alertaService.abrirSeNecessario(extra, TipoRegra.SUPERPRODUCAO);
 		configuracao.setJanelaIndicadoresSegundos(90);
+		configuracao.setLimiteAusenciaSegundos(90);
 
 		versaoService.restaurar(versaoId, CODIGO_TRABALHADOR);
 
@@ -160,6 +164,7 @@ class CrudVersoesTests {
 		assertEquals(1, alertaRepository.findByMaquinaAndTipoRegraAndEstadoNot(
 				maquinas.get(0), TipoRegra.LIMITE_MINIMO, EstadoAlerta.RESOLVIDO).size());
 		assertEquals(420, configuracao.getJanelaIndicadoresSegundos());
+		assertEquals(180, configuracao.getLimiteAusenciaSegundos());
 		assertEquals(2, versaoRepository.count());
 	}
 

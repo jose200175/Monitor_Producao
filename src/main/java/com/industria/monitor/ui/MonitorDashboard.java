@@ -60,10 +60,10 @@ import javax.swing.table.DefaultTableCellRenderer;
 import javax.swing.table.DefaultTableModel;
 
 import com.industria.monitor.client.MonitorApiClient;
-import com.industria.monitor.configuracao.ConfiguracaoMaquina;
 import com.industria.monitor.configuracao.ConfiguracaoMonitoramento;
 import com.industria.monitor.configuracao.GerenciadorConfiguracoes;
 import com.industria.monitor.dto.alerta.AlertaResponseDTO;
+import com.industria.monitor.dto.configuracao.ConfiguracaoMonitoramentoDTO;
 import com.industria.monitor.dto.versao.VersaoSistemaResponseDTO;
 import com.industria.monitor.dto.leitura.LeituraRequestDTO;
 import com.industria.monitor.dto.leitura.LeituraResponseDTO;
@@ -73,12 +73,14 @@ import com.industria.monitor.dto.maquina.MaquinaResponseDTO;
 import com.industria.monitor.dto.trabalhador.TrabalhadorRequestDTO;
 import com.industria.monitor.dto.trabalhador.TrabalhadorResponseDTO;
 import com.industria.monitor.exportacao.ExportadorCsv;
-import com.industria.monitor.importacao.ImportadorCsv;
 import com.industria.monitor.importacao.LinhaRejeitada;
 import com.industria.monitor.importacao.ResultadoImportacao;
+import com.industria.monitor.integracao.FonteLeituraCsv;
+import com.industria.monitor.integracao.FonteLeituraSimulacao;
 import com.industria.monitor.model.Maquina;
 import com.industria.monitor.model.enums.AcaoAlerta;
 import com.industria.monitor.model.enums.EstadoAlerta;
+import com.industria.monitor.util.HorarioAplicacao;
 import com.industria.monitor.model.enums.PerfilTrabalhador;
 import com.industria.monitor.model.enums.StatusProducao;
 import com.industria.monitor.model.enums.TipoRegra;
@@ -158,7 +160,7 @@ public class MonitorDashboard extends JFrame {
 	private final JButton importCsvButton = new JButton("Importar leituras CSV");
 	private final JButton saveConfigButton = new JButton("Salvar configurações");
 	private final JButton loadConfigButton = new JButton("Restaurar configurações");
-	private final JButton applyWindowButton = new JButton("Aplicar janela");
+	private final JButton applyWindowButton = new JButton("Aplicar configurações");
 	private final JButton restoreVersionButton = new JButton("Restaurar versão");
 	private final JComboBox<VersaoSistemaResponseDTO> versionSelector = new JComboBox<>();
 	private final JComboBox<PeriodoExibicao> overviewPeriodSelector =
@@ -170,11 +172,12 @@ public class MonitorDashboard extends JFrame {
 	private final JComboBox<PeriodoExibicao> historyPeriodSelector =
 			new JComboBox<>(PeriodoExibicao.values());
 	private final JTextField windowField = formField("60");
+	private final JTextField absenceField = formField("60");
 	private final JLabel simulationStatus = new JLabel("Simulação parada");
 	private final JLabel datasetStatus = new JLabel("Dataset ainda não gerado");
 	private final JLabel historyChartTitle = sectionTitle("Quantidade por intervalo");
 	private final JLabel overviewChartTitle = sectionTitle("Produção x limite mínimo — janela de 1 minuto");
-	private final LocalDateTime iniciouEm = LocalDateTime.now();
+	private final LocalDateTime iniciouEm = HorarioAplicacao.agora();
 	private boolean preparandoSimulacao;
 	private boolean atualizandoOpcoesDeMaquinas;
 	private List<MaquinaResponseDTO> machines = List.of();
@@ -539,8 +542,9 @@ public class MonitorDashboard extends JFrame {
 		informacoes.setOpaque(false);
 		JLabel arquivo = new JLabel("Arquivo binário: monitor-config.dat");
 		JLabel janela = new JLabel("Janela de indicadores (segundos)");
-		JLabel ausencia = new JLabel("Limite de ausência: 60 segundos");
-		JLabel maquinas = new JLabel("Persistidas por máquina: nome, unidade, limite mínimo e intervalo.");
+		JLabel ausencia = new JLabel("Limite de ausência sem novas leituras (segundos)");
+		JLabel maquinas = new JLabel(
+				"Persistidas por máquina: nome, unidade, limite mínimo, superprodução e intervalo.");
 		for (JLabel item : new JLabel[] { arquivo, janela, ausencia, maquinas }) {
 			item.setForeground(NAVY);
 			item.setFont(new Font(Font.SANS_SERIF, Font.PLAIN, 13));
@@ -550,9 +554,13 @@ public class MonitorDashboard extends JFrame {
 		JPanel janelaControle = new JPanel(new FlowLayout(FlowLayout.LEFT, 8, 0));
 		janelaControle.setOpaque(false);
 		windowField.setPreferredSize(new Dimension(100, 32));
+		absenceField.setPreferredSize(new Dimension(100, 32));
 		styleButton(applyWindowButton, true);
 		janelaControle.add(new JLabel("Nova janela:"));
 		janelaControle.add(windowField);
+		janelaControle.add(new JLabel("segundos"));
+		janelaControle.add(new JLabel("Limite de ausência:"));
+		janelaControle.add(absenceField);
 		janelaControle.add(new JLabel("segundos"));
 		janelaControle.add(applyWindowButton);
 
@@ -960,7 +968,7 @@ public class MonitorDashboard extends JFrame {
 					loadedOverviewIndicators,
 					loadedMachineIndicators,
 					api.listarAlertas(),
-					api.buscarJanelaIndicadoresSegundos(),
+					api.buscarConfiguracoes(),
 					api.listarVersoes(),
 					requestedOverviewPeriodo,
 					requestedMachinesPeriodo,
@@ -977,12 +985,13 @@ public class MonitorDashboard extends JFrame {
 			overviewIndicators = snapshot.overviewIndicators();
 			machineIndicators = snapshot.machineIndicators();
 			notificarAlertasNovos(snapshot.alerts());
-			LocalDateTime inicioPeriodo = LocalDateTime.now().minusSeconds(alertsPeriodo.segundos());
+			LocalDateTime inicioPeriodo = HorarioAplicacao.agora().minusSeconds(alertsPeriodo.segundos());
 			alerts = snapshot.alerts().stream()
 					.filter(alert -> alert.estado() != EstadoAlerta.RESOLVIDO
 							|| !alert.criadoEm().isBefore(inicioPeriodo))
 					.toList();
-			windowField.setText(Integer.toString(snapshot.janelaIndicadoresSegundos()));
+			windowField.setText(Integer.toString(snapshot.configuracoes().janelaIndicadoresSegundos()));
+			absenceField.setText(Integer.toString(snapshot.configuracoes().limiteAusenciaSegundos()));
 			atualizarTextosPeriodos();
 			popularVersoes(snapshot.versoes());
 			graficoIndicadores.setDados(machines, overviewIndicators);
@@ -993,7 +1002,7 @@ public class MonitorDashboard extends JFrame {
 			connectionErrorShown = false;
 			connectionStatus.setText("●  API conectada");
 			connectionStatus.setForeground(new Color(12, 132, 91));
-			lastUpdated.setText("Última atualização: " + LocalDateTime.now().format(DATE_FORMAT));
+			lastUpdated.setText("Última atualização: " + HorarioAplicacao.agora().format(DATE_FORMAT));
 		}, exception -> {
 			refreshInProgress = false;
 			if (requestedOverviewPeriodo != overviewPeriodo
@@ -1402,7 +1411,7 @@ public class MonitorDashboard extends JFrame {
 				maquina.setIntervaloSeg(maquinaDto.intervaloSeg());
 				maquinasPorId.put(maquinaDto.id(), maquina);
 			}
-			ResultadoImportacao resultado = ImportadorCsv.importar(origem, maquinasPorId);
+			ResultadoImportacao resultado = new FonteLeituraCsv(origem, maquinasPorId).ler();
 			List<LinhaRejeitada> rejeitadas = new ArrayList<>(resultado.linhasRejeitadas());
 			int importadas = 0;
 			for (com.industria.monitor.model.Leitura leitura : resultado.leiturasImportadas()) {
@@ -1456,17 +1465,11 @@ public class MonitorDashboard extends JFrame {
 		Path destino = chooser.getSelectedFile().toPath();
 		saveConfigButton.setEnabled(false);
 		runAsync(() -> {
-			List<ConfiguracaoMaquina> configuracoes = new ArrayList<>();
-			for (MaquinaResponseDTO maquina : machines) {
-				configuracoes.add(new ConfiguracaoMaquina(
-						maquina.id(),
-						maquina.nome(),
-						maquina.unidade(),
-						maquina.limiteMin(),
-						maquina.intervaloSeg()));
-			}
+			ConfiguracaoMonitoramentoDTO atual = api.buscarConfiguracoes();
 			ConfiguracaoMonitoramento configuracao = new ConfiguracaoMonitoramento(
-					api.buscarJanelaIndicadoresSegundos(), 60, configuracoes);
+					atual.janelaIndicadoresSegundos(),
+					atual.limiteAusenciaSegundos(),
+					atual.maquinas());
 			GerenciadorConfiguracoes.gravar(destino, configuracao);
 			return destino;
 		}, arquivo -> {
@@ -1498,27 +1501,31 @@ public class MonitorDashboard extends JFrame {
 	}
 
 	private void carregarJanelaIndicadores() {
-		runAsync(api::buscarJanelaIndicadoresSegundos, segundos -> {
-			windowField.setText(Integer.toString(segundos));
-			atualizarTextosJanela(segundos);
-		}, exception -> exibirErro("Não foi possível consultar a janela de indicadores.", exception));
+		runAsync(api::buscarConfiguracoes, configuracoes -> {
+			windowField.setText(Integer.toString(configuracoes.janelaIndicadoresSegundos()));
+			absenceField.setText(Integer.toString(configuracoes.limiteAusenciaSegundos()));
+			atualizarTextosJanela(configuracoes.janelaIndicadoresSegundos());
+		}, exception -> exibirErro("Não foi possível consultar as configurações.", exception));
 	}
 
 	private void aplicarJanelaIndicadores() {
 		try {
 			int segundos = Integer.parseInt(windowField.getText().trim());
-			if (segundos <= 0) {
-				throw new IllegalArgumentException("A janela deve ser maior que zero.");
+			int limiteAusencia = Integer.parseInt(absenceField.getText().trim());
+			if (segundos <= 0 || limiteAusencia <= 0) {
+				throw new IllegalArgumentException("Os limites devem ser maiores que zero.");
 			}
 			applyWindowButton.setEnabled(false);
 			runAsync(
-					() -> api.alterarJanelaIndicadoresSegundos(segundos),
+					() -> api.alterarConfiguracoes(
+							new ConfiguracaoMonitoramentoDTO(segundos, limiteAusencia, null)),
 					aplicada -> {
 						applyWindowButton.setEnabled(true);
-						windowField.setText(Integer.toString(aplicada));
-						atualizarTextosJanela(aplicada);
+						windowField.setText(Integer.toString(aplicada.janelaIndicadoresSegundos()));
+						absenceField.setText(Integer.toString(aplicada.limiteAusenciaSegundos()));
+						atualizarTextosJanela(aplicada.janelaIndicadoresSegundos());
 						JOptionPane.showMessageDialog(this,
-								"Janela de indicadores alterada para " + aplicada + " segundos.",
+								"Configurações de monitoramento aplicadas.",
 								"Configuração aplicada", JOptionPane.INFORMATION_MESSAGE);
 						atualizarPainel();
 					},
@@ -1533,22 +1540,25 @@ public class MonitorDashboard extends JFrame {
 
 	private void aplicarConfiguracaoRecuperada(ConfiguracaoMonitoramento configuracao) {
 		runAsync(
-				() -> api.alterarJanelaIndicadoresSegundos(
-						configuracao.janelaIndicadoresSegundos()),
-				segundos -> {
-					windowField.setText(Integer.toString(segundos));
-					atualizarTextosJanela(segundos);
+				() -> api.alterarConfiguracoes(new ConfiguracaoMonitoramentoDTO(
+						configuracao.janelaIndicadoresSegundos(),
+						configuracao.limiteAusenciaSegundos(),
+						configuracao.maquinas())),
+				aplicada -> {
+					windowField.setText(Integer.toString(aplicada.janelaIndicadoresSegundos()));
+					absenceField.setText(Integer.toString(aplicada.limiteAusenciaSegundos()));
+					atualizarTextosJanela(aplicada.janelaIndicadoresSegundos());
 					StringBuilder resumo = new StringBuilder();
-					resumo.append("Arquivo válido e janela aplicada.\n")
+					resumo.append("Arquivo válido e configurações aplicadas.\n")
 							.append("Versão: ").append(ConfiguracaoMonitoramento.VERSAO_ATUAL).append("\n")
-							.append("Janela: ").append(segundos).append(" segundos\n")
-							.append("Ausência: ").append(configuracao.limiteAusenciaSegundos()).append(" segundos\n")
-							.append("Máquinas: ").append(configuracao.maquinas().size());
+							.append("Janela: ").append(aplicada.janelaIndicadoresSegundos()).append(" segundos\n")
+							.append("Ausência: ").append(aplicada.limiteAusenciaSegundos()).append(" segundos\n")
+							.append("Máquinas atualizadas: ").append(configuracao.maquinas().size());
 					JOptionPane.showMessageDialog(this, resumo.toString(),
 							"Configuração recuperada", JOptionPane.INFORMATION_MESSAGE);
 					atualizarPainel();
 				},
-				exception -> exibirErro("O arquivo foi recuperado, mas a janela não pôde ser aplicada.",
+				exception -> exibirErro("O arquivo foi recuperado, mas as configurações não puderam ser aplicadas.",
 						exception));
 	}
 
@@ -1639,11 +1649,17 @@ public class MonitorDashboard extends JFrame {
 		generateDatasetButton.setEnabled(false);
 		runAsync(() -> {
 			Map<CenarioSimulacao, MaquinaResponseDTO> maquinas = simulador.garantirMaquinas();
-			return simulador.exportarConjuntoDe100(maquinas, Path.of("dados", "leituras_sinteticas.csv"));
-		}, arquivo -> {
+			List<SimuladorMaquina.LeituraSimulada> leituras =
+					new FonteLeituraSimulacao(simulador, maquinas).ler();
+			Path brutas = simulador.exportarConjuntoDe100(
+					leituras, Path.of("dados", "leituras_sinteticas.csv"));
+			Path tratadas = simulador.exportarConjuntoTratado(
+					leituras, Path.of("dados", "leituras_tratadas.csv"));
+			return List.of(brutas, tratadas);
+		}, arquivos -> {
 			preparandoSimulacao = false;
 			generateDatasetButton.setEnabled(true);
-			datasetStatus.setText("100 leituras gravadas em " + arquivo);
+			datasetStatus.setText("100 leituras brutas e tratadas gravadas em dados/");
 		}, exception -> {
 			preparandoSimulacao = false;
 			generateDatasetButton.setEnabled(true);
@@ -2004,7 +2020,7 @@ public class MonitorDashboard extends JFrame {
 		machine.setRenderer((list, value, index, selected, focused) ->
 				new JLabel(value == null ? "" : value.nome() + "  ·  " + value.unidade()));
 		JTextField quantity = formField("Ex.: 120");
-		LocalDateTime now = LocalDateTime.now().withNano(0);
+		LocalDateTime now = HorarioAplicacao.agora().withNano(0);
 		JTextField start = formField(now.minusMinutes(1).format(REQUEST_FORMAT));
 		JTextField end = formField(now.format(REQUEST_FORMAT));
 		JPanel form = formPanel(
@@ -2205,7 +2221,7 @@ public class MonitorDashboard extends JFrame {
 			List<IndicadorProducaoResponseDTO> overviewIndicators,
 			List<IndicadorProducaoResponseDTO> machineIndicators,
 			List<AlertaResponseDTO> alerts,
-			int janelaIndicadoresSegundos,
+			ConfiguracaoMonitoramentoDTO configuracoes,
 			List<VersaoSistemaResponseDTO> versoes,
 			PeriodoExibicao overviewPeriodo,
 			PeriodoExibicao machinesPeriodo,

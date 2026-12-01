@@ -27,6 +27,7 @@ import com.industria.monitor.client.MonitorApiClient;
 import com.industria.monitor.dto.leitura.LeituraRequestDTO;
 import com.industria.monitor.dto.maquina.MaquinaRequestDTO;
 import com.industria.monitor.dto.maquina.MaquinaResponseDTO;
+import com.industria.monitor.integracao.FonteLeituraSimulacao;
 import com.industria.monitor.simulacao.CenarioSimulacao;
 import com.industria.monitor.simulacao.SimuladorMaquina;
 
@@ -39,8 +40,10 @@ class SimuladorMaquinaTests {
 	void geraEExportaCemLeiturasComOsTresCenariosEChavesUnicas() throws IOException {
 		try (SimuladorMaquina simulador = new SimuladorMaquina(new MonitorApiClient("http://localhost:8080"))) {
 			Map<CenarioSimulacao, MaquinaResponseDTO> maquinas = maquinasDeTeste();
-			List<SimuladorMaquina.LeituraSimulada> leituras = simulador.gerarConjuntoDe100(maquinas);
+			List<SimuladorMaquina.LeituraSimulada> leituras =
+					new FonteLeituraSimulacao(simulador, maquinas).ler();
 			Path csv = simulador.exportarConjuntoDe100(maquinas, tempDir.resolve("leituras.csv"));
+			Path tratadas = simulador.exportarConjuntoTratado(leituras, tempDir.resolve("tratadas.csv"));
 
 			assertEquals(100, leituras.size());
 			assertEquals(100, leituras.stream().map(SimuladorMaquina.LeituraSimulada::chaveEvento).distinct().count());
@@ -70,6 +73,10 @@ class SimuladorMaquinaTests {
 			List<String> linhas = Files.readAllLines(csv);
 			assertEquals(101, linhas.size());
 			assertTrue(linhas.get(0).contains("chave_evento,maquina_id,cenario"));
+			List<String> linhasTratadas = Files.readAllLines(tratadas);
+			assertEquals(101, linhasTratadas.size());
+			assertEquals("chave_evento,maquina_id,inicio_intervalo,fim_intervalo,quantidade,unidade",
+					linhasTratadas.get(0));
 		}
 	}
 

@@ -6,6 +6,7 @@ import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Component;
 
 import com.industria.monitor.repository.MaquinaRepository;
+import com.industria.monitor.util.HorarioAplicacao;
 
 @Component
 public class MonitoramentoScheduler {
@@ -25,7 +26,7 @@ public class MonitoramentoScheduler {
 
 	@Scheduled(fixedDelay = 10000)
 	public void verificarAusenciaDeDados() {
-		LocalDateTime agora = LocalDateTime.now();
+		LocalDateTime agora = HorarioAplicacao.agora();
 		maquinaRepository.findAll().forEach(maquina -> {
 			ausenciaService.atualizarEstado(maquina, agora);
 			leituraService.verificarAlertasDeProducao(maquina.getId());

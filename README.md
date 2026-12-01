@@ -12,6 +12,8 @@ Use Java 17 ou superior. As configurações locais ficam no arquivo `.env` na ra
 
 As senhas devem ter pelo menos 12 caracteres. O bootstrap cria ou promove o código configurado somente quando não existe administrador ativo; depois disso, as contas são gerenciadas pela interface. Se o banco já contém trabalhadores, o código configurado pode ser o de um deles. Propriedades do sistema e variáveis de ambiente têm precedência sobre `.env`. Use uma senha diferente e segura fora do ambiente local de desenvolvimento. Fechar a janela de login pelo **X** cancela a entrada e encerra o cliente. Sem um administrador inicial ou outro administrador ativo, o login não será possível.
 
+O arquivo `.env.exemplo` documenta as variáveis disponíveis; mantenha valores locais e credenciais reais somente em `.env`. A documentação OpenAPI gerada fica em `/v3/api-docs` e a interface Swagger em `/swagger-ui/index.html` enquanto a API estiver em execução.
+
 Em outro terminal, inicie o cliente Swing:
 
 ```powershell
@@ -51,9 +53,11 @@ Os resultados detalhados ficam em `target/surefire-reports`. Use Java 17 ou supe
 
 ## Simulador de máquinas
 
-Na seção **Simulação** do cliente, **Iniciar simulação** cadastra (se necessário) quatro máquinas e envia leituras a cada 60 segundos para os cenários de produção normal, baixa e superprodução. A máquina do cenário de superprodução tem limite máximo configurado e envia acima dele; a máquina do cenário de ausência fica cadastrada sem receber leituras. **Gerar CSV com 100 leituras** cria `dados/leituras_sinteticas.csv`, distribuídas pelos quatro cenários.
+Na seção **Simulação** do cliente, **Iniciar simulação** cadastra (se necessário) quatro máquinas e envia leituras a cada 60 segundos para os cenários de produção normal, baixa e superprodução. A máquina do cenário de superprodução tem limite máximo configurado e envia acima dele; a máquina do cenário de ausência fica cadastrada sem receber leituras. **Gerar CSV com 100 leituras** cria `dados/leituras_sinteticas.csv` (bruto, com cenário de origem) e `dados/leituras_tratadas.csv` (campos normalizados para importação), distribuídas pelos quatro cenários.
 
 Para instalações existentes usando o perfil `prod`, aplique os scripts de banco pendentes antes de iniciar a nova versão: `src/main/resources/db/migration/V2__chave_evento_leitura.sql`, `V3__maintenance_workers_and_alerts.sql`, `V4__system_versions.sql` e `V5__worker_accounts_and_roles.sql`, conforme os scripts ainda não aplicados. O perfil `dev` atualiza a estrutura automaticamente.
+
+Para iniciar o PostgreSQL local definido em `compose.yaml`, configure `DB_PASSWORD` no `.env` e execute `docker compose up -d postgres`. O serviço da aplicação pode então usar o perfil `prod` com `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`; as migrações existentes ainda precisam ser aplicadas conforme indicado acima.
 
 ## Exportar dados
 
@@ -63,9 +67,11 @@ Na visão geral, use **Exportar indicadores CSV** para salvar os indicadores exi
 
 Na barra lateral, use **Importação CSV** para selecionar um arquivo de leituras. O cabeçalho deve conter `maquina_id`, `inicio_intervalo`, `fim_intervalo`, `quantidade` e `unidade`; `chave_evento` é opcional. Linhas válidas são enviadas à API e linhas rejeitadas aparecem na tabela do painel com o número da linha e o motivo.
 
-Use **Configurações** para salvar ou restaurar o arquivo binário `monitor-config.dat`. O arquivo contém assinatura, versão, janela de indicadores, limite de ausência e os limites e intervalos das máquinas monitoradas. Se o cliente Swing já estiver aberto, feche-o e execute novamente `.\mvnw.cmd exec:java` para carregar a interface atualizada.
+Use **Configurações** para definir a janela de indicadores e o limite de ausência de leituras. Os valores são usados pelo monitoramento em execução e registrados no histórico de versões. **Salvar configurações** grava o arquivo binário `monitor-config.dat`, que contém assinatura, versão, janela, limite de ausência e, por máquina, nome, unidade, limite mínimo, limite de superprodução e intervalo. **Restaurar configurações** valida e aplica o arquivo inteiro; arquivos da versão 1 continuam sendo lidos, com limite máximo de superprodução ausente. A versão atual do formato binário é 2.
 
 Os painéis de indicadores, máquinas, alertas e histórico têm seletores de período independentes: último minuto, hora, dia, semana, mês (30 dias) ou ano (365 dias). Máquinas e alertas ainda ativos continuam visíveis como estado operacional atual; alertas resolvidos e leituras seguem o período selecionado no respectivo painel. A exportação de indicadores e de leituras respeita o período de seu painel. Essas seleções não alteram a janela operacional configurada em **Configurações**.
+
+Os horários são tratados como horário local de `America/Sao_Paulo`. O CSV aceita valores ISO-8601 locais ou com offset; valores com offset são convertidos para esse fuso. Consulte [docs/dicionario-dados.md](./docs/dicionario-dados.md) para os campos e a convenção temporal, e [docs/rastreabilidade.csv](./docs/rastreabilidade.csv) para o mapeamento entre critérios, código e testes.
 
 ## Edição, manutenção e alertas
 

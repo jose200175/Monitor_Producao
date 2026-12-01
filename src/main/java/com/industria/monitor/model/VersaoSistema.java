@@ -1,6 +1,7 @@
 package com.industria.monitor.model;
 
 import java.time.LocalDateTime;
+import com.industria.monitor.util.HorarioAplicacao;
 
 import jakarta.persistence.Column;
 import jakarta.persistence.Entity;
@@ -30,7 +31,7 @@ public class VersaoSistema {
 	@PrePersist
 	void onCreate() {
 		if (criadoEm == null) {
-			criadoEm = LocalDateTime.now();
+			criadoEm = HorarioAplicacao.agora();
 		}
 	}
 

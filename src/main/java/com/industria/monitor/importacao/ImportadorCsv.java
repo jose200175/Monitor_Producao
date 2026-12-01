@@ -3,6 +3,7 @@ package com.industria.monitor.importacao;
 import java.io.IOException;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
+import java.time.OffsetDateTime;
 import java.time.format.DateTimeParseException;
 import java.util.ArrayList;
 import java.util.Collection;
@@ -13,6 +14,7 @@ import java.util.UUID;
 
 import com.industria.monitor.model.Leitura;
 import com.industria.monitor.model.Maquina;
+import com.industria.monitor.util.HorarioAplicacao;
 
 public final class ImportadorCsv {
 
@@ -41,45 +43,46 @@ public final class ImportadorCsv {
 			throw new IllegalArgumentException("Informe o mapa de máquinas disponíveis.");
 		}
 
-		List<List<String>> registros = LeitorCsv.ler(arquivo);
-		if (registros.isEmpty()) {
-			throw new IllegalArgumentException("Arquivo CSV vazio.");
-		}
-
-		Map<String, Integer> indices;
-		try {
-			indices = LeitorCsv.criarIndices(registros.get(0));
-		} catch (IllegalArgumentException exception) {
-			throw new IllegalArgumentException("Cabeçalho inválido: " + exception.getMessage(), exception);
-		}
-
-		List<String> colunasAusentes = new ArrayList<>();
-		for (String coluna : CABECALHO_OBRIGATORIO) {
-			if (!indices.containsKey(coluna)) {
-				colunasAusentes.add(coluna);
-			}
-		}
-		if (!colunasAusentes.isEmpty()) {
-			throw new IllegalArgumentException(
-					"Cabeçalho inválido. Colunas ausentes: " + String.join(", ", colunasAusentes));
-		}
-
 		List<Leitura> importadas = new ArrayList<>();
 		List<LinhaRejeitada> rejeitadas = new ArrayList<>();
-		for (int i = 1; i < registros.size(); i++) {
-			List<String> campos = registros.get(i);
+		List<Map<String, Integer>> indices = new ArrayList<>(1);
+		int[] numeroRegistro = { 0 };
+		LeitorCsv.percorrer(arquivo, campos -> {
+			if (numeroRegistro[0]++ == 0) {
+				try {
+					Map<String, Integer> cabecalho = LeitorCsv.criarIndices(campos);
+					List<String> colunasAusentes = new ArrayList<>();
+					for (String coluna : CABECALHO_OBRIGATORIO) {
+						if (!cabecalho.containsKey(coluna)) {
+							colunasAusentes.add(coluna);
+						}
+					}
+					if (!colunasAusentes.isEmpty()) {
+						throw new IllegalArgumentException(
+								"Colunas ausentes: " + String.join(", ", colunasAusentes));
+					}
+					indices.add(cabecalho);
+				} catch (IllegalArgumentException exception) {
+					throw new IllegalArgumentException("Cabeçalho inválido: " + exception.getMessage(), exception);
+				}
+				return;
+			}
+
 			String linhaOriginal = String.join(",", campos);
 			if (campos.stream().allMatch(String::isBlank)) {
-				rejeitadas.add(new LinhaRejeitada(i + 1, linhaOriginal, "Linha vazia."));
-				continue;
+				rejeitadas.add(new LinhaRejeitada(numeroRegistro[0], linhaOriginal, "Linha vazia."));
+				return;
 			}
 
 			try {
-				Leitura leitura = converterLinha(campos, indices, maquinasPorId);
+				Leitura leitura = converterLinha(campos, indices.get(0), maquinasPorId);
 				importadas.add(leitura);
 			} catch (IllegalArgumentException exception) {
-				rejeitadas.add(new LinhaRejeitada(i + 1, linhaOriginal, exception.getMessage()));
+				rejeitadas.add(new LinhaRejeitada(numeroRegistro[0], linhaOriginal, exception.getMessage()));
 			}
+		});
+		if (numeroRegistro[0] == 0) {
+			throw new IllegalArgumentException("Arquivo CSV vazio.");
 		}
 		return new ResultadoImportacao(List.copyOf(importadas), List.copyOf(rejeitadas));
 	}
@@ -166,7 +169,14 @@ public final class ImportadorCsv {
 
 	private static LocalDateTime lerDataHora(String valor, String descricao) {
 		try {
-			return LocalDateTime.parse(valor.trim());
+			String texto = valor.trim();
+			try {
+				return OffsetDateTime.parse(texto)
+						.atZoneSameInstant(HorarioAplicacao.FUSO_HORARIO)
+						.toLocalDateTime();
+			} catch (DateTimeParseException semOffset) {
+				return LocalDateTime.parse(texto);
+			}
 		} catch (DateTimeParseException exception) {
 			throw new IllegalArgumentException(descricao + " inválida: " + valor, exception);
 		}

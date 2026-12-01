@@ -3,6 +3,7 @@ package com.industria.monitor.model;
 
 import java.io.Serializable;
 import java.time.LocalDateTime;
+import com.industria.monitor.util.HorarioAplicacao;
 
 import org.springframework.data.annotation.CreatedDate;
 
@@ -67,7 +68,7 @@ public class Alerta implements Serializable {
 
 	@PrePersist
 	protected void onCreate() {
-	    this.criadoEm = LocalDateTime.now();
+	    this.criadoEm = HorarioAplicacao.agora();
 	}
 
 	public Long getId() {

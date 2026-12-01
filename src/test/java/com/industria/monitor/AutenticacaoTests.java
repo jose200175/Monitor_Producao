@@ -51,6 +51,10 @@ class AutenticacaoTests {
 		assertTrue(passwordEncoder.matches(SENHA_ADMIN_TESTE, adminTeste.getSenhaHash()));
 		assertEquals(200, enviar(
 				"GET", "/auth/me", null, basic("ADMIN-TESTE", SENHA_ADMIN_TESTE)).statusCode());
+		HttpResponse<String> openApi = enviar(
+				"GET", "/v3/api-docs", null, basic("ADMIN-TESTE", SENHA_ADMIN_TESTE));
+		assertEquals(200, openApi.statusCode());
+		assertTrue(openApi.body().contains("\"openapi\""));
 
 		Trabalhador admin = criarTrabalhador("ADMIN-AUTH", PerfilTrabalhador.ADMIN);
 		Trabalhador trabalhador = criarTrabalhador("OPERADOR-AUTH", PerfilTrabalhador.TRABALHADOR);

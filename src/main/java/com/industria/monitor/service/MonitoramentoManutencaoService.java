@@ -1,6 +1,7 @@
 package com.industria.monitor.service;
 
 import java.time.LocalDate;
+import com.industria.monitor.util.HorarioAplicacao;
 
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
@@ -25,7 +26,7 @@ public class MonitoramentoManutencaoService {
 	@Scheduled(fixedDelay = 60000)
 	@Transactional
 	public void verificarManutencoesProgramadas() {
-		LocalDate hoje = LocalDate.now();
+		LocalDate hoje = HorarioAplicacao.hoje();
 		for (Maquina maquina : maquinaRepository.findAll()) {
 			LocalDate dataManutencao = maquina.getManutencaoProgramadaEm();
 			if (dataManutencao == null) {

@@ -170,6 +170,9 @@ public class VersaoSistemaService {
 		}
 
 		configuracao.setJanelaIndicadoresSegundos(estado.janelaIndicadoresSegundos());
+		configuracao.setLimiteAusenciaSegundos(estado.limiteAusenciaSegundos() > 0
+				? estado.limiteAusenciaSegundos()
+				: ConfiguracaoMonitoramentoRuntime.LIMITE_AUSENCIA_PADRAO_SEGUNDOS);
 		ajustarSequenciasIdentidade();
 	}
 
@@ -194,7 +197,9 @@ public class VersaoSistemaService {
 						item.getCriadoEm()))
 				.toList();
 		return new EstadoSistema(
-				configuracao.getJanelaIndicadoresSegundos(), maquinas, leituras, alertas);
+				configuracao.getJanelaIndicadoresSegundos(),
+				configuracao.getLimiteAusenciaSegundos(),
+				maquinas, leituras, alertas);
 	}
 
 	private void exigirMaquina(Set<Long> maquinas, Long id) {
@@ -244,6 +249,7 @@ public class VersaoSistemaService {
 
 	public record EstadoSistema(
 			int janelaIndicadoresSegundos,
+			int limiteAusenciaSegundos,
 			List<MaquinaEstado> maquinas,
 			List<LeituraEstado> leituras,
 			List<AlertaEstado> alertas) {

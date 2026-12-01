@@ -26,6 +26,7 @@ import com.industria.monitor.client.MonitorApiClient;
 import com.industria.monitor.dto.leitura.LeituraRequestDTO;
 import com.industria.monitor.dto.maquina.MaquinaRequestDTO;
 import com.industria.monitor.dto.maquina.MaquinaResponseDTO;
+import com.industria.monitor.util.HorarioAplicacao;
 
 public class SimuladorMaquina implements AutoCloseable {
 
@@ -86,7 +87,7 @@ public class SimuladorMaquina implements AutoCloseable {
 
 	public List<LeituraSimulada> gerarConjuntoDe100(Map<CenarioSimulacao, MaquinaResponseDTO> maquinas) {
 		validarMaquinas(maquinas);
-		LocalDateTime referencia = LocalDateTime.now().withNano(0);
+		LocalDateTime referencia = HorarioAplicacao.agora().withNano(0);
 		Random random = new Random(SEMENTE);
 		List<LeituraSimulada> leituras = new ArrayList<>(TOTAL_LEITURAS_SINTETICAS);
 		int sequencia = 1;
@@ -118,7 +119,25 @@ public class SimuladorMaquina implements AutoCloseable {
 
 	public Path exportarConjuntoDe100(Map<CenarioSimulacao, MaquinaResponseDTO> maquinas, Path arquivo)
 			throws IOException {
-		List<LeituraSimulada> leituras = gerarConjuntoDe100(maquinas);
+		return exportarConjuntoDe100(gerarConjuntoDe100(maquinas), arquivo);
+	}
+
+	public Path exportarConjuntoDe100(List<LeituraSimulada> leituras, Path arquivo)
+			throws IOException {
+		return exportarCsv(leituras, arquivo, true);
+	}
+
+	public Path exportarConjuntoTratado(List<LeituraSimulada> leituras, Path arquivo)
+			throws IOException {
+		return exportarCsv(leituras, arquivo, false);
+	}
+
+	private Path exportarCsv(List<LeituraSimulada> leituras, Path arquivo, boolean incluirCenario)
+			throws IOException {
+		if (leituras == null || leituras.size() != TOTAL_LEITURAS_SINTETICAS) {
+			throw new IllegalArgumentException(
+					"O conjunto sintético deve conter exatamente " + TOTAL_LEITURAS_SINTETICAS + " leituras.");
+		}
 		Path destino = arquivo.toAbsolutePath().normalize();
 		Path diretorio = destino.getParent();
 		if (diretorio != null) {
@@ -126,9 +145,11 @@ public class SimuladorMaquina implements AutoCloseable {
 		}
 
 		List<String> linhas = new ArrayList<>(leituras.size() + 1);
-		linhas.add("chave_evento,maquina_id,cenario,inicio_intervalo,fim_intervalo,quantidade,unidade");
+		linhas.add(incluirCenario
+				? "chave_evento,maquina_id,cenario,inicio_intervalo,fim_intervalo,quantidade,unidade"
+				: "chave_evento,maquina_id,inicio_intervalo,fim_intervalo,quantidade,unidade");
 		leituras.stream()
-				.map(LeituraSimulada::toCsv)
+				.map(leitura -> incluirCenario ? leitura.toCsvBruto() : leitura.toCsvTratado())
 				.forEach(linhas::add);
 		Files.write(destino, linhas, StandardCharsets.UTF_8,
 				StandardOpenOption.CREATE, StandardOpenOption.TRUNCATE_EXISTING);
@@ -199,7 +220,7 @@ public class SimuladorMaquina implements AutoCloseable {
 
 	private synchronized LeituraSimulada gerarLeituraAoVivo(
 			CenarioSimulacao cenario, MaquinaResponseDTO maquina) {
-		LocalDateTime fim = LocalDateTime.now().withNano(0);
+		LocalDateTime fim = HorarioAplicacao.agora().withNano(0);
 		String chaveEvento = "LIVE-" + cenario.name() + "-" + UUID.randomUUID();
 		return new LeituraSimulada(
 				chaveEvento,
@@ -259,11 +280,21 @@ public class SimuladorMaquina implements AutoCloseable {
 					maquinaId, inicioIntervalo, fimIntervalo, quantidade, unidade, chaveEvento);
 		}
 
-		private String toCsv() {
+		private String toCsvBruto() {
 			return String.join(",",
 					escaparCsv(chaveEvento),
 					maquinaId.toString(),
 					cenario.name(),
+					inicioIntervalo.toString(),
+					fimIntervalo.toString(),
+					quantidade.toPlainString(),
+					escaparCsv(unidade));
+		}
+
+		private String toCsvTratado() {
+			return String.join(",",
+					escaparCsv(chaveEvento),
+					maquinaId.toString(),
 					inicioIntervalo.toString(),
 					fimIntervalo.toString(),
 					quantidade.toPlainString(),

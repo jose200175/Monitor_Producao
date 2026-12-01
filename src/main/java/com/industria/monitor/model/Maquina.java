@@ -5,6 +5,7 @@ import java.io.Serializable;
 import java.math.BigDecimal;
 import java.time.LocalDate;
 import java.time.LocalDateTime;
+import com.industria.monitor.util.HorarioAplicacao;
 import java.util.List;
 
 import jakarta.persistence.CascadeType;
@@ -65,7 +66,7 @@ public class Maquina implements Serializable {
 
 	@PrePersist
 	protected void onCreate() {
-		this.criadoEm = LocalDateTime.now();
+		this.criadoEm = HorarioAplicacao.agora();
 	}
 
 	public Long getId() {
