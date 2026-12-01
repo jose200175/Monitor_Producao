@@ -9,8 +9,6 @@ import com.industria.monitor.model.enums.TipoRegra;
 
 /**
  * Regra que detecta produção inferior ao limite mínimo da máquina.
- *
-  
  */
 @Component
 public final class LimiteMinimo implements RegraProducao {

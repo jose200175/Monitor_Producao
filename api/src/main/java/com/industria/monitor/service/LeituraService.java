@@ -31,8 +31,6 @@ import jakarta.validation.Valid;
 
 /**
  * Coordena o cadastro, a consulta e a avaliação das leituras de produção.
- *
-  
  */
 @Service
 public class LeituraService {

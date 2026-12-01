@@ -7,8 +7,6 @@ import com.industria.monitor.model.enums.TipoRegra;
 
 /**
  * Contrato polimórfico para regras que avaliam a quantidade produzida.
- *
-  
  */
 public interface RegraProducao {
 

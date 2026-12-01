@@ -6,7 +6,6 @@ import java.io.IOException;
  * Contrato genérico para fontes que entregam dados de leitura ao sistema.
  *
  * @param <T> formato de resultado produzido pela fonte
-  
  */
 @FunctionalInterface
 public interface FonteLeitura<T> {

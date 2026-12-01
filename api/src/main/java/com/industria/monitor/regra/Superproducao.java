@@ -9,8 +9,6 @@ import com.industria.monitor.model.enums.TipoRegra;
 
 /**
  * Regra que detecta produção acima do limite máximo configurado.
- *
-  
  */
 @Component
 public final class Superproducao implements RegraProducao {

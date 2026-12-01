@@ -9,7 +9,6 @@ import com.industria.monitor.model.Leitura;
  *
  * @param leiturasImportadas leituras convertidas para o domínio
  * @param linhasRejeitadas registros que não puderam ser convertidos
-  
  */
 public record ResultadoImportacao(
 		List<Leitura> leiturasImportadas,

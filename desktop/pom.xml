@@ -78,6 +78,7 @@
 				<artifactId>exec-maven-plugin</artifactId>
 				<version>3.5.0</version>
 				<configuration>
+					<skip>false</skip>
 					<mainClass>com.industria.monitor.ui.MonitorProducaoDesktopApplication</mainClass>
 					<workingDirectory>${maven.multiModuleProjectDirectory}</workingDirectory>
 				</configuration>

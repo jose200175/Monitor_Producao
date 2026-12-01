@@ -7,8 +7,6 @@ import org.springframework.stereotype.Component;
 
 /**
  * Avalia se o tempo desde a última recepção ultrapassou o limite de ausência.
- *
-  
  */
 @Component
 public final class AusenciaDados {

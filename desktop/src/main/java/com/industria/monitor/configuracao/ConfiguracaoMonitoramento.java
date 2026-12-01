@@ -8,7 +8,6 @@ import java.util.List;
  * @param janelaIndicadoresSegundos janela de agregação dos indicadores
  * @param limiteAusenciaSegundos tempo sem leituras que caracteriza ausência
  * @param maquinas configurações das máquinas abrangidas pelo snapshot
-  
  */
 public record ConfiguracaoMonitoramento(
 		int janelaIndicadoresSegundos,
