@@ -16,8 +16,6 @@ import com.industria.monitor.repository.TrabalhadorRepository;
 
 /**
  * Gerencia trabalhadores, credenciais e restrições administrativas.
- *
-  
  */
 @Service
 public class TrabalhadorService {

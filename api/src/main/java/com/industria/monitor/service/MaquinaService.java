@@ -23,8 +23,6 @@ import jakarta.validation.Valid;
 
 /**
  * Executa operações de domínio para cadastro e manutenção das máquinas.
- *
-  
  */
 @Service
 public class MaquinaService {

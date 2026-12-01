@@ -11,7 +11,6 @@ import java.math.BigDecimal;
  * @param limiteMinimo limite mínimo de produção
  * @param intervaloSegundos intervalo configurado em segundos
  * @param limiteSuperproducao limite máximo opcional para alertas de superprodução
-  
  */
 public record ConfiguracaoMaquina(
 		Long maquinaId,

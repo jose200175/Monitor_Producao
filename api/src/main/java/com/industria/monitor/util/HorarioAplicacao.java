@@ -6,8 +6,6 @@ import java.time.ZoneId;
 
 /**
  * Fornece o horário operacional compartilhado pelo cliente e pela API.
- *
-  
  */
 public final class HorarioAplicacao {
 

@@ -7,8 +7,6 @@ import org.springframework.stereotype.Component;
 
 /**
  * Mantém em memória os parâmetros de monitoramento atualmente ativos na API.
- *
-  
  */
 @Component
 public class ConfiguracaoMonitoramentoRuntime {

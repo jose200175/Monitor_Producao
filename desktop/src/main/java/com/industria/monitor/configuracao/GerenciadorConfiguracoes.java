@@ -5,8 +5,6 @@ import java.nio.file.Path;
 
 /**
  * Fachada para as operações de persistência das configurações locais.
- *
-  
  */
 public final class GerenciadorConfiguracoes {
 

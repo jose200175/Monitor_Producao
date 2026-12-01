@@ -34,8 +34,6 @@ import com.industria.monitor.model.enums.AcaoAlerta;
 
 /**
  * Cliente HTTP tipado para acessar os recursos da API de monitoramento.
- *
-  
  */
 public class MonitorApiClient {
 
