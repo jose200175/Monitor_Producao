@@ -7,7 +7,7 @@ Aplicação de monitoramento industrial composta por uma API REST Spring Boot e 
 Use Java 17 ou superior. As configurações locais ficam no arquivo `.env` na raiz do projeto; ele é carregado pela API e pelo cliente e está excluído do Git por conter credenciais. Para iniciar a API:
 
 ```powershell
-.\mvnw.cmd spring-boot:run
+.\mvnw.cmd -pl api spring-boot:run
 ```
 
 As senhas devem ter pelo menos 12 caracteres. O bootstrap cria ou promove o código configurado somente quando não existe administrador ativo; depois disso, as contas são gerenciadas pela interface. Se o banco já contém trabalhadores, o código configurado pode ser o de um deles. Propriedades do sistema e variáveis de ambiente têm precedência sobre `.env`. Use uma senha diferente e segura fora do ambiente local de desenvolvimento. Fechar a janela de login pelo **X** cancela a entrada e encerra o cliente. Sem um administrador inicial ou outro administrador ativo, o login não será possível.
@@ -17,13 +17,13 @@ O arquivo `.env.exemplo` documenta as variáveis disponíveis; mantenha valores 
 Em outro terminal, inicie o cliente Swing:
 
 ```powershell
-.\mvnw.cmd exec:java
+.\mvnw.cmd -pl desktop -am compile exec:java
 ```
 
 O cliente usa `MONITOR_API_URL` do `.env` (ou `http://localhost:8080/` como padrão). Para apontar para outra instância, defina essa variável no ambiente ou use a propriedade de sistema `monitor.api.url`:
 
 ```powershell
-.\mvnw.cmd exec:java
+.\mvnw.cmd -pl desktop -am compile exec:java
 ```
 
 O painel atualiza os dados periodicamente e também oferece o botão **Atualizar agora**. As requisições HTTP são executadas em segundo plano para manter a interface responsiva.
@@ -42,20 +42,22 @@ Para limpar os resultados anteriores antes de testar:
 .\mvnw.cmd clean test
 ```
 
-É possível executar uma classe específica pelo nome, por exemplo:
+O projeto é um reactor Maven com dois módulos: `api/` contém o servidor Spring Boot e os contratos HTTP; `desktop/` contém o cliente Swing e suas ferramentas locais. A dependência compartilhada é construída junto pelo reactor.
+
+Para executar testes específicos:
 
 ```powershell
-.\mvnw.cmd -Dtest=MonitorProducaoRegrasTests test
-.\mvnw.cmd -Dtest=ExportadorCsvTests test
+.\mvnw.cmd -pl api -Dtest=MonitorProducaoRegrasTests test
+.\mvnw.cmd -pl desktop -am -Dtest=ExportadorCsvTests "-Dsurefire.failIfNoSpecifiedTests=false" test
 ```
 
-Os resultados detalhados ficam em `target/surefire-reports`. Use Java 17 ou superior e configure `JAVA_HOME` para o JDK instalado.
+Os resultados detalhados ficam em `api/target/surefire-reports` e `desktop/target/surefire-reports`. Use Java 17 ou superior e configure `JAVA_HOME` para o JDK instalado.
 
 ## Simulador de máquinas
 
 Na seção **Simulação** do cliente, **Iniciar simulação** cadastra (se necessário) quatro máquinas e envia leituras a cada 60 segundos para os cenários de produção normal, baixa e superprodução. A máquina do cenário de superprodução tem limite máximo configurado e envia acima dele; a máquina do cenário de ausência fica cadastrada sem receber leituras. **Gerar CSV com 100 leituras** cria `dados/leituras_sinteticas.csv` (bruto, com cenário de origem) e `dados/leituras_tratadas.csv` (campos normalizados para importação), distribuídas pelos quatro cenários.
 
-Para instalações existentes usando o perfil `prod`, aplique os scripts de banco pendentes antes de iniciar a nova versão: `src/main/resources/db/migration/V2__chave_evento_leitura.sql`, `V3__maintenance_workers_and_alerts.sql`, `V4__system_versions.sql` e `V5__worker_accounts_and_roles.sql`, conforme os scripts ainda não aplicados. O perfil `dev` atualiza a estrutura automaticamente.
+Para instalações existentes usando o perfil `prod`, aplique os scripts de banco pendentes antes de iniciar a nova versão: `api/src/main/resources/db/migration/V2__chave_evento_leitura.sql`, `V3__maintenance_workers_and_alerts.sql`, `V4__system_versions.sql` e `V5__worker_accounts_and_roles.sql`, conforme os scripts ainda não aplicados. O perfil `dev` atualiza a estrutura automaticamente.
 
 Para iniciar o PostgreSQL local definido em `compose.yaml`, configure `DB_PASSWORD` no `.env` e execute `docker compose up -d postgres`. O serviço da aplicação pode então usar o perfil `prod` com `DB_URL`, `DB_USERNAME` e `DB_PASSWORD`; as migrações existentes ainda precisam ser aplicadas conforme indicado acima.
 
