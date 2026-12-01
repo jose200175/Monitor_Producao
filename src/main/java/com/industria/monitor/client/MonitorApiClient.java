@@ -20,6 +20,7 @@ import com.fasterxml.jackson.datatype.jsr310.JavaTimeModule;
 import com.industria.monitor.dto.alerta.AlertaResponseDTO;
 import com.industria.monitor.dto.common.AlterarIdRequestDTO;
 import com.industria.monitor.dto.common.ResponsavelRequestDTO;
+import com.industria.monitor.dto.configuracao.ConfiguracaoMonitoramentoDTO;
 import com.industria.monitor.dto.leitura.LeituraRequestDTO;
 import com.industria.monitor.dto.leitura.LeituraResponseDTO;
 import com.industria.monitor.dto.maquina.IndicadorProducaoResponseDTO;
@@ -252,10 +253,22 @@ public class MonitorApiClient {
 		return lerJanelaIndicadoresSegundos(resposta);
 	}
 
+	public ConfiguracaoMonitoramentoDTO buscarConfiguracoes() throws IOException, InterruptedException {
+		return objectMapper.readValue(
+				enviar("GET", "configuracoes", null), ConfiguracaoMonitoramentoDTO.class);
+	}
+
 	public int alterarJanelaIndicadoresSegundos(int segundos) throws IOException, InterruptedException {
 		byte[] resposta = enviar("PUT", "configuracoes",
 				Map.of("janelaIndicadoresSegundos", segundos));
 		return lerJanelaIndicadoresSegundos(resposta);
+	}
+
+	public ConfiguracaoMonitoramentoDTO alterarConfiguracoes(ConfiguracaoMonitoramentoDTO configuracoes)
+			throws IOException, InterruptedException {
+		return objectMapper.readValue(
+				enviar("PUT", "configuracoes", configuracoes),
+				ConfiguracaoMonitoramentoDTO.class);
 	}
 
 	private int lerJanelaIndicadoresSegundos(byte[] resposta) throws IOException {

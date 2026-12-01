@@ -7,7 +7,7 @@ public record ConfiguracaoMonitoramento(
 		int limiteAusenciaSegundos,
 		List<ConfiguracaoMaquina> maquinas) {
 
-	public static final int VERSAO_ATUAL = 1;
+	public static final int VERSAO_ATUAL = 2;
 
 	public ConfiguracaoMonitoramento {
 		if (janelaIndicadoresSegundos <= 0) {

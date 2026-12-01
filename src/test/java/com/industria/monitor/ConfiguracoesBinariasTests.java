@@ -1,6 +1,7 @@
 package com.industria.monitor;
 
 import static org.junit.jupiter.api.Assertions.assertEquals;
+import static org.junit.jupiter.api.Assertions.assertNull;
 import static org.junit.jupiter.api.Assertions.assertThrows;
 
 import java.io.DataOutputStream;
@@ -26,7 +27,8 @@ class ConfiguracoesBinariasTests {
 				300,
 				60,
 				java.util.List.of(new ConfiguracaoMaquina(
-						7L, "Prensa", "peças/min", new BigDecimal("25.50"), new BigDecimal("60.00"))));
+						7L, "Prensa", "peças/min", new BigDecimal("25.50"), new BigDecimal("60.00"),
+						new BigDecimal("100.00"))));
 		Path arquivo = tempDir.resolve("config").resolve("monitor.dat");
 
 		PersistenciaConfiguracoesBinarias.gravar(arquivo, configuracao);
@@ -36,6 +38,8 @@ class ConfiguracoesBinariasTests {
 		assertEquals(configuracao, recuperada);
 		assertEquals(new BigDecimal("25.50"),
 				recuperada.maquinas().get(0).limiteMinimo());
+		assertEquals(new BigDecimal("100.00"),
+				recuperada.maquinas().get(0).limiteSuperproducao());
 	}
 
 	@Test
@@ -48,5 +52,27 @@ class ConfiguracoesBinariasTests {
 
 		assertThrows(IllegalArgumentException.class,
 				() -> PersistenciaConfiguracoesBinarias.recuperar(arquivo));
+	}
+
+	@Test
+	void leArquivoVersaoUmSemLimiteDeSuperproducao() throws Exception {
+		Path arquivo = tempDir.resolve("legado.dat");
+		try (DataOutputStream saida = new DataOutputStream(Files.newOutputStream(arquivo))) {
+			saida.writeInt(PersistenciaConfiguracoesBinarias.ASSINATURA_ARQUIVO);
+			saida.writeInt(PersistenciaConfiguracoesBinarias.VERSAO_ARQUIVO - 1);
+			saida.writeInt(300);
+			saida.writeInt(60);
+			saida.writeInt(1);
+			saida.writeLong(7L);
+			saida.writeUTF("Prensa");
+			saida.writeUTF("peças/min");
+			saida.writeUTF("25.50");
+			saida.writeUTF("60.00");
+		}
+
+		ConfiguracaoMonitoramento recuperada = PersistenciaConfiguracoesBinarias.recuperar(arquivo);
+
+		assertEquals(300, recuperada.janelaIndicadoresSegundos());
+		assertNull(recuperada.maquinas().get(0).limiteSuperproducao());
 	}
 }

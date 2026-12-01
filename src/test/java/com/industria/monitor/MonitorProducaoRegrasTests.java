@@ -21,6 +21,9 @@ import org.springframework.web.server.ResponseStatusException;
 import com.industria.monitor.dto.leitura.LeituraRequestDTO;
 import com.industria.monitor.dto.leitura.LeituraResponseDTO;
 import com.industria.monitor.dto.maquina.IndicadorProducaoResponseDTO;
+import com.industria.monitor.dto.configuracao.ConfiguracaoMonitoramentoDTO;
+import com.industria.monitor.configuracao.ConfiguracaoMonitoramentoRuntime;
+import com.industria.monitor.service.ConfiguracaoService;
 import com.industria.monitor.model.Alerta;
 import com.industria.monitor.model.Leitura;
 import com.industria.monitor.model.Maquina;
@@ -72,14 +75,42 @@ class MonitorProducaoRegrasTests {
 	@Autowired
 	private MaquinaService maquinaService;
 
+	@Autowired
+	private ConfiguracaoService configuracaoService;
+
+	@Autowired
+	private ConfiguracaoMonitoramentoRuntime configuracaoRuntime;
+
 	@BeforeEach
 	void criarTrabalhadorAdminBase() {
+		configuracaoRuntime.setJanelaIndicadoresSegundos(60);
+		configuracaoRuntime.setLimiteAusenciaSegundos(60);
 		trabalhadorRepository.findByCodigo(CODIGO_ADMIN_TESTE).orElseGet(() -> {
 			Trabalhador trabalhador = new Trabalhador();
 			trabalhador.setCodigo(CODIGO_ADMIN_TESTE);
 			trabalhador.setNome("Administrador de teste");
 			return trabalhadorRepository.save(trabalhador);
 		});
+	}
+
+	@Test
+	void configuracaoAplicadaAtualizaLimiteDeAusenciaEDeSuperproducao() {
+		Maquina maquina = criarMaquina("Prensa configurável", "2");
+		ConfiguracaoMonitoramentoDTO alterada = configuracaoService.alterar(
+				new ConfiguracaoMonitoramentoDTO(
+						90,
+						30,
+						List.of(new com.industria.monitor.configuracao.ConfiguracaoMaquina(
+								maquina.getId(), maquina.getNome(), maquina.getUnidade(),
+								maquina.getLimiteMin(), maquina.getIntervaloSeg(), new BigDecimal("50")))),
+				CODIGO_ADMIN_TESTE);
+
+		assertEquals(90, alterada.janelaIndicadoresSegundos());
+		assertEquals(30, alterada.limiteAusenciaSegundos());
+		assertEquals(new BigDecimal("50"),
+				maquinaRepository.findById(maquina.getId()).orElseThrow().getLimiteSuperproducao());
+		assertFalse(ausenciaService.atualizarEstado(maquina, maquina.getCriadoEm().plusSeconds(30)));
+		assertTrue(ausenciaService.atualizarEstado(maquina, maquina.getCriadoEm().plusSeconds(31)));
 	}
 
 	@Test

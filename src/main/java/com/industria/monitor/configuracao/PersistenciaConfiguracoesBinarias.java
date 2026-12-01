@@ -14,6 +14,7 @@ public final class PersistenciaConfiguracoesBinarias {
 
 	public static final int ASSINATURA_ARQUIVO = 0x4D504331;
 	public static final int VERSAO_ARQUIVO = ConfiguracaoMonitoramento.VERSAO_ATUAL;
+	private static final int VERSAO_LEGADA = 1;
 
 	private PersistenciaConfiguracoesBinarias() {
 	}
@@ -47,6 +48,10 @@ public final class PersistenciaConfiguracoesBinarias {
 						? "0" : maquina.limiteMinimo().toPlainString());
 				saida.writeUTF(maquina.intervaloSegundos() == null
 						? "0" : maquina.intervaloSegundos().toPlainString());
+				saida.writeBoolean(maquina.limiteSuperproducao() != null);
+				if (maquina.limiteSuperproducao() != null) {
+					saida.writeUTF(maquina.limiteSuperproducao().toPlainString());
+				}
 			}
 		}
 	}
@@ -66,7 +71,7 @@ public final class PersistenciaConfiguracoesBinarias {
 				throw new IllegalArgumentException("Arquivo de configuração inválido.");
 			}
 			int versao = entrada.readInt();
-			if (versao != VERSAO_ARQUIVO) {
+			if (versao != VERSAO_LEGADA && versao != VERSAO_ARQUIVO) {
 				throw new IllegalArgumentException(
 						"Versão de configuração não suportada: " + versao
 								+ ". Versão esperada: " + VERSAO_ARQUIVO + ".");
@@ -85,8 +90,12 @@ public final class PersistenciaConfiguracoesBinarias {
 				String unidade = entrada.readUTF();
 				BigDecimal limite = new BigDecimal(entrada.readUTF());
 				BigDecimal intervalo = new BigDecimal(entrada.readUTF());
+				BigDecimal limiteSuperproducao = null;
+				if (versao >= 2 && entrada.readBoolean()) {
+					limiteSuperproducao = new BigDecimal(entrada.readUTF());
+				}
 				maquinas.add(new ConfiguracaoMaquina(
-						id == 0L ? null : id, nome, unidade, limite, intervalo));
+						id == 0L ? null : id, nome, unidade, limite, intervalo, limiteSuperproducao));
 			}
 			return new ConfiguracaoMonitoramento(janela, ausencia, maquinas);
 		} catch (java.io.EOFException exception) {

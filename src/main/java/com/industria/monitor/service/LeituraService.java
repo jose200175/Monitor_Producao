@@ -21,10 +21,11 @@ import com.industria.monitor.model.Leitura;
 import com.industria.monitor.model.Maquina;
 import com.industria.monitor.model.Trabalhador;
 import com.industria.monitor.model.enums.StatusProducao;
-import com.industria.monitor.model.enums.TipoRegra;
 import com.industria.monitor.repository.LeituraRepository;
 import com.industria.monitor.repository.MaquinaRepository;
 import com.industria.monitor.repository.TrabalhadorRepository;
+import com.industria.monitor.regra.RegraProducao;
+import com.industria.monitor.util.HorarioAplicacao;
 
 import jakarta.validation.Valid;
 
@@ -39,6 +40,7 @@ public class LeituraService {
 	private final TrabalhadorRepository trabalhadorRepository;
 	private final VersaoSistemaService versaoService;
 	private final JdbcTemplate jdbcTemplate;
+	private final List<RegraProducao> regrasProducao;
 
 	public LeituraService(
 			MaquinaRepository maquinaRepository,
@@ -48,7 +50,8 @@ public class LeituraService {
 			ConfiguracaoMonitoramentoRuntime configuracao,
 			TrabalhadorRepository trabalhadorRepository,
 			VersaoSistemaService versaoService,
-			JdbcTemplate jdbcTemplate) {
+			JdbcTemplate jdbcTemplate,
+			List<RegraProducao> regrasProducao) {
 		this.repository = repository;
 		this.maquinaRepository = maquinaRepository;
 		this.alertaService = alertaService;
@@ -57,6 +60,7 @@ public class LeituraService {
 		this.trabalhadorRepository = trabalhadorRepository;
 		this.versaoService = versaoService;
 		this.jdbcTemplate = jdbcTemplate;
+		this.regrasProducao = List.copyOf(regrasProducao);
 	}
 
 	@Transactional
@@ -88,7 +92,7 @@ public class LeituraService {
 		leitura.setChaveEvento(dto.chaveEvento() == null ? UUID.randomUUID().toString() : dto.chaveEvento());
 
 		Leitura leituraSalva = repository.save(leitura);
-		LocalDateTime agora = LocalDateTime.now();
+		LocalDateTime agora = HorarioAplicacao.agora();
 		ausenciaService.atualizarEstado(maquina, agora);
 		atualizarAlertasDeProducao(maquina, calcularQuantidade(maquina, agora));
 		return LeituraResponseDTO.fromEntity(leituraSalva);
@@ -230,7 +234,7 @@ public class LeituraService {
 	@Transactional(readOnly = true)
 	public List<LeituraResponseDTO> findByMaquinaId(Long maquinaId, int periodoSegundos) {
 		validarPeriodo(periodoSegundos);
-		LocalDateTime agora = LocalDateTime.now();
+		LocalDateTime agora = HorarioAplicacao.agora();
 		return repository.findByMaquinaIdAndFimIntervaloAfterAndInicioIntervaloBefore(
 						maquinaId, agora.minusSeconds(periodoSegundos), agora)
 				.stream()
@@ -248,7 +252,7 @@ public class LeituraService {
 		validarPeriodo(periodoSegundos);
 		Maquina maquina = maquinaRepository.findById(maquinaId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Máquina não encontrada"));
-		LocalDateTime agora = LocalDateTime.now();
+		LocalDateTime agora = HorarioAplicacao.agora();
 		boolean semDados = ausenciaService.atualizarEstado(maquina, agora);
 		Duration periodo = Duration.ofSeconds(periodoSegundos);
 		BigDecimal quantidade = calcularQuantidade(maquina, agora, periodo);
@@ -277,15 +281,13 @@ public class LeituraService {
 	public void verificarAlertasDeProducao(Long maquinaId) {
 		Maquina maquina = maquinaRepository.findById(maquinaId)
 				.orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Máquina não encontrada"));
-		atualizarAlertasDeProducao(maquina, calcularQuantidade(maquina, LocalDateTime.now()));
+		atualizarAlertasDeProducao(maquina, calcularQuantidade(maquina, HorarioAplicacao.agora()));
 	}
 
 	private void atualizarAlertasDeProducao(Maquina maquina, BigDecimal quantidade) {
-		atualizarAlertaBaixaProducao(maquina, quantidade);
-		BigDecimal limiteSuperproducao = maquina.getLimiteSuperproducao();
-		if (limiteSuperproducao != null && quantidade.compareTo(limiteSuperproducao) > 0) {
-			alertaService.abrirSeNecessario(maquina, TipoRegra.SUPERPRODUCAO);
-		}
+		regrasProducao.stream()
+				.filter(regra -> regra.violada(maquina, quantidade))
+				.forEach(regra -> alertaService.abrirSeNecessario(maquina, regra.tipoRegra()));
 	}
 
 	private BigDecimal calcularQuantidade(Maquina maquina, LocalDateTime agora) {
@@ -328,9 +330,4 @@ public class LeituraService {
 				.add(BigDecimal.valueOf(duracao.getNano(), 9));
 	}
 
-	private void atualizarAlertaBaixaProducao(Maquina maquina, BigDecimal quantidade) {
-		if (quantidade.compareTo(maquina.getLimiteMin()) < 0) {
-			alertaService.abrirSeNecessario(maquina, TipoRegra.LIMITE_MINIMO);
-		}
-	}
 }
