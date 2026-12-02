@@ -63,7 +63,7 @@ public class SimuladorMaquina implements AutoCloseable {
 	}
 
 	/**
-	 * Localiza ou cadastra as máquinas necessárias aos cenários.
+	 * Localiza ou cadastra as máquinas necessárias aos cenários e configura limites ausentes.
 	 *
 	 * @return mapa imutável de máquinas por cenário
 	 * @throws IOException se a API rejeitar ou não completar uma requisição
@@ -96,6 +96,16 @@ public class SimuladorMaquina implements AutoCloseable {
 								UNIDADE,
 								LIMITE_MINIMO,
 								BigDecimal.valueOf(INTERVALO_ENVIO_SEGUNDOS)));
+			} else if (cenario == CenarioSimulacao.SUPERPRODUCAO
+					&& maquina.limiteSuperproducao() == null) {
+				maquina = api.atualizarMaquina(maquina.id(), new MaquinaRequestDTO(
+						maquina.nome(),
+						maquina.unidade(),
+						maquina.limiteMin(),
+						maquina.intervaloSeg(),
+						LIMITE_SUPERPRODUCAO,
+						maquina.manutencaoProgramadaEm(),
+						maquina.antecedenciaManutencaoDias()));
 			}
 			maquinas.put(cenario, maquina);
 		}

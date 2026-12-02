@@ -174,6 +174,19 @@ class MonitorProducaoRegrasTests {
 	}
 
 	@Test
+	void indicadorIdentificaSuperproducaoComoEstadoProprio() {
+		Maquina maquina = criarMaquina("Prensa em superprodução", "10");
+		maquina.setLimiteSuperproducao(new BigDecimal("15"));
+		maquinaRepository.save(maquina);
+		LocalDateTime agora = LocalDateTime.now();
+		criarLeitura(maquina, agora.minusMinutes(1), agora, "20");
+
+		IndicadorProducaoResponseDTO indicador = leituraService.buscarIndicadores(maquina.getId());
+
+		assertEquals(StatusProducao.SUPERPRODUCAO, indicador.status());
+	}
+
+	@Test
 	void indicadorNormalNaoResolveAlertaSemAcaoManual() {
 		Maquina maquina = criarMaquina("Prensa normalizada", "1");
 		Trabalhador trabalhador = trabalhadorAdmin();
