@@ -34,6 +34,7 @@ public class GraficoIndicadores extends JComponent {
 	private static final Color TEXT = new Color(91, 105, 124);
 	private static final Color NORMAL = new Color(16, 148, 103);
 	private static final Color BAIXA = new Color(217, 119, 6);
+	private static final Color SUPERPRODUCAO = new Color(37, 99, 235);
 	private static final Color SEM_DADOS = new Color(183, 57, 68);
 	private static final Color LIMITE = new Color(91, 111, 139);
 	private static final DecimalFormat NUMERO = new DecimalFormat(
@@ -120,6 +121,7 @@ public class GraficoIndicadores extends JComponent {
 			g.setFont(getFont());
 			int legendaX = desenharLegenda(g, NORMAL, "Produção normal", 10);
 			legendaX = desenharLegenda(g, BAIXA, "Baixa produção", legendaX);
+			legendaX = desenharLegenda(g, SUPERPRODUCAO, "Superprodução", legendaX);
 			legendaX = desenharLegenda(g, SEM_DADOS, "Sem dados", legendaX);
 			desenharLegenda(g, LIMITE, "Limite mínimo", legendaX);
 
@@ -244,23 +246,21 @@ public class GraficoIndicadores extends JComponent {
 	}
 
 	private static Color corStatus(StatusProducao status) {
-		if (status == StatusProducao.NORMAL) {
-			return NORMAL;
-		}
-		if (status == StatusProducao.BAIXA) {
-			return BAIXA;
-		}
-		return SEM_DADOS;
+		return switch (status) {
+			case NORMAL -> NORMAL;
+			case BAIXA -> BAIXA;
+			case SUPERPRODUCAO -> SUPERPRODUCAO;
+			case SEM_DADOS -> SEM_DADOS;
+		};
 	}
 
 	private static String rotuloStatus(StatusProducao status) {
-		if (status == StatusProducao.NORMAL) {
-			return "Normal";
-		}
-		if (status == StatusProducao.BAIXA) {
-			return "Baixa produção";
-		}
-		return "Sem dados";
+		return switch (status) {
+			case NORMAL -> "Normal";
+			case BAIXA -> "Baixa produção";
+			case SUPERPRODUCAO -> "Superprodução";
+			case SEM_DADOS -> "Sem dados";
+		};
 	}
 
 	private static double valor(BigDecimal valor) {

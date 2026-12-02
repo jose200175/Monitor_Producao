@@ -2194,6 +2194,7 @@ public class MonitorDashboard extends JFrame {
 		return switch (status) {
 			case NORMAL -> "NORMAL";
 			case BAIXA -> "PRODUÇÃO BAIXA";
+			case SUPERPRODUCAO -> "SUPERPRODUÇÃO";
 			case SEM_DADOS -> "SEM DADOS";
 		};
 	}
@@ -2280,11 +2281,18 @@ public class MonitorDashboard extends JFrame {
 				String text = value.toString();
 				if (text.contains("NORMAL") || text.equals("RESOLVIDO")) {
 					setForeground(new Color(12, 132, 91));
-				} else if (text.contains("BAIXA") || text.contains("ABERTO")
-						|| text.contains("MANUTENÇÃO")) {
+				} else if (text.contains("EM MANUTENÇÃO")) {
+					setForeground(BLUE);
+				} else if (text.contains("BAIXA")) {
 					setForeground(new Color(190, 92, 12));
-				} else if (text.contains("SEM DADOS") || text.contains("RECONHECIDO")) {
+				} else if (text.contains("ABERTO")) {
+					setForeground(new Color(255, 0, 0));
+				} else if (text.contains("SUPERPRODUÇÃO")) {
+					setForeground(BLUE);
+				} else if (text.contains("SEM DADOS")) {
 					setForeground(new Color(183, 57, 68));
+				} else if (text.contains("RECONHECIDO")) {
+					setForeground(new Color(0, 0, 0));
 				}
 				setFont(new Font(Font.SANS_SERIF, Font.BOLD, 11));
 			}

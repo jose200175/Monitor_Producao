@@ -324,11 +324,19 @@ public class LeituraService {
 		BigDecimal limiteDoPeriodo = maquina.getLimiteMin()
 				.multiply(BigDecimal.valueOf(periodoSegundos))
 				.divide(maquina.getIntervaloSeg(), MathContext.DECIMAL128);
+		BigDecimal limiteSuperproducaoDoPeriodo = maquina.getLimiteSuperproducao() == null
+				? null
+				: maquina.getLimiteSuperproducao()
+						.multiply(BigDecimal.valueOf(periodoSegundos))
+						.divide(maquina.getIntervaloSeg(), MathContext.DECIMAL128);
 
 		StatusProducao status = semDados
 				? StatusProducao.SEM_DADOS
 				: quantidade.compareTo(limiteDoPeriodo) < 0
 						? StatusProducao.BAIXA
+						: limiteSuperproducaoDoPeriodo != null
+								&& quantidade.compareTo(limiteSuperproducaoDoPeriodo) > 0
+										? StatusProducao.SUPERPRODUCAO
 						: StatusProducao.NORMAL;
 		return new IndicadorProducaoResponseDTO(
 				maquina.getId(),

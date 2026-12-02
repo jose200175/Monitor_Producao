@@ -97,6 +97,30 @@ class SimuladorMaquinaTests {
 	}
 
 	@Test
+	void configuraLimiteDeSuperproducaoEmMaquinaExistenteSemLimite() throws Exception {
+		FakeMonitorApiClient api = new FakeMonitorApiClient();
+		api.maquinas.put(
+				CenarioSimulacao.SUPERPRODUCAO.nomeMaquina(),
+				new MaquinaResponseDTO(
+						1L,
+						CenarioSimulacao.SUPERPRODUCAO.nomeMaquina(),
+						"peças/min",
+						BigDecimal.TEN,
+						BigDecimal.valueOf(60),
+						null,
+						null,
+						7,
+						null));
+		try (SimuladorMaquina simulador = new SimuladorMaquina(api)) {
+			Map<CenarioSimulacao, MaquinaResponseDTO> maquinas = simulador.garantirMaquinas();
+
+			assertEquals(new BigDecimal("15"),
+					maquinas.get(CenarioSimulacao.SUPERPRODUCAO).limiteSuperproducao());
+			assertEquals(1, api.maquinasAtualizadas);
+		}
+	}
+
+	@Test
 	void enviaCenariosNormaisEDeBaixaProducaoACadaSessentaSegundosSemEnviarCenarioDeAusencia()
 			throws InterruptedException {
 		CountDownLatch primeirasLeiturasEnviadas = new CountDownLatch(3);
@@ -138,6 +162,7 @@ class SimuladorMaquinaTests {
 		private final CountDownLatch primeirasLeiturasEnviadas;
 		private final Map<String, MaquinaResponseDTO> maquinas = new ConcurrentHashMap<>();
 		private final AtomicLong proximoId = new AtomicLong();
+		private int maquinasAtualizadas;
 
 		private FakeMonitorApiClient() {
 			this(new CountDownLatch(0));
@@ -165,6 +190,23 @@ class SimuladorMaquinaTests {
 					maquina.manutencaoProgramadaEm(),
 					maquina.antecedenciaManutencaoDias(),
 					null));
+		}
+
+		@Override
+		public MaquinaResponseDTO atualizarMaquina(Long maquinaId, MaquinaRequestDTO maquina) {
+			maquinasAtualizadas++;
+			MaquinaResponseDTO atualizada = new MaquinaResponseDTO(
+					maquinaId,
+					maquina.nome(),
+					maquina.unidade(),
+					maquina.limiteMin(),
+					maquina.intervaloSeg(),
+					maquina.limiteSuperproducao(),
+					maquina.manutencaoProgramadaEm(),
+					maquina.antecedenciaManutencaoDias(),
+					null);
+			maquinas.put(maquina.nome(), atualizada);
+			return atualizada;
 		}
 
 		@Override
